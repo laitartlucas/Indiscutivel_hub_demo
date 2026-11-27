@@ -3,6 +3,7 @@ import { buildGrowthSeed } from './seed-growth.js';
 import { buildMarketingSeed } from './seed-marketing.js';
 import { buildJourneySeed } from './seed-journey.js';
 import { buildRevenueSeed } from './seed-revenue.js';
+import { buildAdjustmentsSeed } from './seed-adjustments.js';
 import { weekBounds } from './mentora-data.js';
 import { SYSTEM_ROLES } from './team-data.js';
 import { DEFAULT_FUNNELS, defaultFunnelRows } from './funnels-data.js';
@@ -15,7 +16,7 @@ export const DEMO_PASSWORD = 'Demo-1234';
 export const MENTORA_EMAIL = 'mentora@demo.com';
 export const STUDENT_EMAIL = 'aluna@demo.com';
 export const ASSISTANT_EMAIL = 'assistente@demo.com';
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -691,6 +692,11 @@ export function buildSeed(now) {
   // Faturamento autodeclarado: lançamentos desde a entrada, uma correção e os marcos (Camila 10k e 30k, Mariana PAD GOLD, Beatriz 50k
   // em revisão). Sem avisos de exemplo: os avisos de marco nascem dos lançamentos feitos na demonstração.
   const revenue = buildRevenueSeed({ now, users });
+  // Ajustes de 26/11: "Semana da Autoridade" com validação da equipe e check-in personalizado, envios de evidência (aguardando,
+  // devolvido e validado) e conquistas com ícone escolhido.
+  const adjustments = buildAdjustmentsSeed({
+    now, users, challenges: growth.challenges, enrollments: growth.challengeEnrollments, progress: growth.challengeProgress, achievements: growth.achievements,
+  });
 
   // Ranking "Evolução da comunidade": 9 alunas ativas (5 da Turma Aurora, 4 da Horizonte) já optaram por participar, com XP do mês variado e
   // níveis diferentes. A aluna demo NÃO participa até ligar a opção (padrão desligado, como no sistema). O XP do mês fica entre o
@@ -851,5 +857,5 @@ export function buildSeed(now) {
     { userId: uid(91), roleId: roleReadonly },
   ];
 
-  return { schema: SCHEMA_VERSION, seededAt: now.toISOString(), users, invites, notifications, products, people, companies, funnels: funnelRows, funnelStages: stageRows, deals, dealHistory, tasks, activities, xpEvents, goals, preferences, otherSessions, leadSources: {}, mentoria, mentoriaNotes, mentoringSessions, followupPlans, mentoriaCheckins, teamRoles, teamMembers, ...finance, ...marketing, ...growth, ...journey, ...revenue };
+  return { schema: SCHEMA_VERSION, seededAt: now.toISOString(), users, invites, notifications, products, people, companies, funnels: funnelRows, funnelStages: stageRows, deals, dealHistory, tasks, activities, xpEvents, goals, preferences, otherSessions, leadSources: {}, mentoria, mentoriaNotes, mentoringSessions, followupPlans, mentoriaCheckins, teamRoles, teamMembers, ...finance, ...marketing, ...growth, ...journey, ...revenue, ...adjustments };
 }

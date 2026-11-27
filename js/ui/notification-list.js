@@ -1,6 +1,6 @@
 import { icon } from '../ih-icons.js';
 import { html } from '../lib/html.js';
-import { kindMeta, notificationLink } from '../lib/notifications.js';
+import { kindMeta, notificationIcon, notificationLink } from '../lib/notifications.js';
 import { fullDateTime, relativeTime } from '../lib/time-ago.js';
 
 /**
@@ -11,7 +11,7 @@ export function notificationItem(n, now = new Date()) {
   const meta = kindMeta(n.kind);
   const unread = !n.readAt;
   const link = notificationLink(n);
-  const inner = html`<span class="notif-icon notif-icon-${meta.tone}" aria-hidden="true">${icon(meta.icon, { size: 17 })}</span>
+  const inner = html`<span class="notif-icon notif-icon-${meta.tone}" aria-hidden="true">${icon(notificationIcon(n), { size: 17 })}</span>
     <span class="notif-main">
       <span class="notif-top"><span class="notif-title">${unread ? html`<span class="sr-only">Não lida: </span>` : ''}${n.title}</span><time class="notif-time" datetime="${n.createdAt}" title="${fullDateTime(n.createdAt)}">${relativeTime(n.createdAt, now)}</time></span>
       <span class="notif-text">${n.body}</span>

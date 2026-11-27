@@ -85,6 +85,8 @@ const ROUTES = [
   // Jornada e desafios (Entrega 5): participantes de um desafio e a leitura dos check-ins (dados das alunas: students.view).
   { pattern: '/gestao/desafios/:id', view: 'mentoraChallengeDetail', access: 'mentoria', perm: 'students.view' },
   { pattern: '/gestao/checkins', view: 'mentoraCheckins', access: 'mentoria', perm: 'students.view' },
+  // Validações (ajustes de 26/11): evidências das ações dos desafios. Ler pede students.view; validar/devolver, challenges.manage.
+  { pattern: '/gestao/validacoes', view: 'mentoraValidations', access: 'mentoria', perm: 'students.view' },
   { pattern: '/acompanhamento', view: 'followup', access: 'mentoria', perm: 'followup.view' },
   { pattern: '/faturamento-alunas', view: 'mentoraRevenue', access: 'mentoria', perm: 'revenue.view' },
   { pattern: '/relatorios-mentoria', view: 'mentoraReports', access: 'mentoria', perm: 'reports.view' },

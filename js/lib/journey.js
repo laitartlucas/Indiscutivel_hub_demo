@@ -40,6 +40,74 @@ export function phaseNoteError(value) {
   return text.length > PHASE_NOTE_MAX ? `A observação é longa demais (máximo ${PHASE_NOTE_MAX.toLocaleString('pt-BR')} caracteres).` : null;
 }
 
+// ---------------------------------------------------------------- fases: faixas e objetivos (ajustes de 26/11)
+
+/**
+ * Faixa de faturamento acumulado (autodeclarado, em reais) e objetivos de cada fase, do descritivo da mentora. O servidor
+ * manda `phases[]` em GET /journey; esta cópia só entra quando a resposta não traz (servidor antigo ou campo faltando).
+ */
+export const PHASE_DETAILS = Object.freeze([
+  { phase: 1, label: 'Método Validado', range: { min: 0, max: 30000 }, goals: ['Vender 10 mentorias'] },
+  { phase: 2, label: 'Autoridade', range: { min: 30000, max: 50000 }, goals: ['Produção de conteúdo', 'Mais alunas ativas', 'Comunidade + individual', 'Funis'] },
+  { phase: 3, label: 'Escala', range: { min: 50000, max: 100000 }, goals: ['Primeiras contratações', 'Eventos presenciais'] },
+  { phase: 4, label: 'Gestão', range: { min: 100000, max: null }, goals: ['Contratação de time', 'Escala de vender no automático', 'Eventos presenciais'] },
+]);
+
+const reais = (value) => {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/** 30000 -> 'R$ 30 mil'; 1500 -> 'R$ 1,5 mil'; 900 -> 'R$ 900'; 1000000 -> 'R$ 1 milhão'. */
+export function shortReais(value) {
+  const n = reais(value);
+  if (n === null) return '';
+  const fmt = (x) => x.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  if (n >= 1_000_000) {
+    const m = n / 1_000_000;
+    return `R$ ${fmt(m)} ${m === 1 ? 'milhão' : 'milhões'}`;
+  }
+  if (n >= 1000) return `R$ ${fmt(n / 1000)} mil`;
+  return `R$ ${fmt(n)}`;
+}
+
+/** Texto da faixa: 'Até R$ 30 mil', 'De R$ 30 mil a R$ 50 mil', 'Acima de R$ 100 mil' (vazio sem faixa válida). */
+export function phaseRangeText(range) {
+  if (!range || typeof range !== 'object') return '';
+  const min = reais(range.min);
+  const max = range.max === null || range.max === undefined ? null : reais(range.max);
+  if (max === null && min === null) return '';
+  if (max === null) return `Acima de ${shortReais(min)}`;
+  if (!min) return `Até ${shortReais(max)}`;
+  return `De ${shortReais(min)} a ${shortReais(max)}`;
+}
+
+/**
+ * As 4 fases com faixa e objetivos: o que o servidor mandou (`journey.phases`) por cima da cópia local. Objetivos vazios ou
+ * que não sejam texto são ignorados; rótulo vazio cai no rótulo conhecido.
+ */
+export function phaseDetails(serverPhases) {
+  const list = Array.isArray(serverPhases) ? serverPhases : [];
+  return PHASE_DETAILS.map((base) => {
+    const got = list.find((p) => p && p.phase === base.phase);
+    if (!got) return { ...base, goals: [...base.goals] };
+    const goals = Array.isArray(got.goals) ? got.goals.filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim()) : null;
+    const range = got.range && typeof got.range === 'object' ? got.range : base.range;
+    return { phase: base.phase, label: typeof got.label === 'string' && got.label.trim() ? got.label.trim() : base.label, range, goals: goals && goals.length ? goals : [...base.goals] };
+  });
+}
+
+/** Fase sugerida pelo faturamento (do servidor) ou null: só 1..4 vale. A sugestão nunca muda a fase sozinha. */
+export const suggestedPhaseOf = (journey) => (isPhase(journey?.suggestedPhase) ? journey.suggestedPhase : null);
+
+/** Frase curta sobre a sugestão, comparada à fase atual (vazia sem sugestão). */
+export function suggestionText(suggested, current) {
+  if (!isPhase(suggested)) return '';
+  const title = `Fase ${phaseNumber(suggested)} · ${phaseLabel(suggested)}`;
+  if (suggested === current) return `Pelo faturamento acumulado declarado, a fase sugerida é a atual (${title}).`;
+  return `Pelo faturamento acumulado declarado, a fase sugerida é a ${title}.`;
+}
+
 /** Opções do filtro "Fase" da lista de alunas. */
 export const PHASE_FILTER_OPTIONS = [{ value: '', label: 'Todas as fases' }, ...PHASES.map((p) => ({ value: String(p.phase), label: `${phaseNumber(p.phase)} · ${p.label}` }))];
 
@@ -319,6 +387,73 @@ export function journeyErrorMessage(error) {
     if (error.status === 400 && fileProblem) return fileProblem;
   }
   return describeError(error);
+}
+
+// ---------------------------------------------------------------- check-in personalizado pela mentora (ajustes de 26/11)
+
+export const CHECKIN_PROMPT_MAX = 200;
+export const DEFAULT_CHECKIN_PROMPT = 'Como foi o seu dia no desafio?';
+
+/** O que a mentora pode exigir em cada check-in marcado como cumprido (`checkinRequires`). */
+export const CHECKIN_REQUIREMENTS = Object.freeze([
+  { id: 'text', label: 'Texto', field: 'body' },
+  { id: 'link', label: 'Link', field: 'links' },
+  { id: 'file', label: 'Foto ou comprovante', field: 'files' },
+]);
+
+/** Lista limpa (sem repetidos nem valores desconhecidos, na ordem da tela). */
+export function normalizeRequires(value) {
+  const set = new Set(Array.isArray(value) ? value : []);
+  return CHECKIN_REQUIREMENTS.filter((r) => set.has(r.id)).map((r) => r.id);
+}
+
+export function checkinPromptError(value) {
+  const text = String(value ?? '').trim();
+  return [...text].length > CHECKIN_PROMPT_MAX ? `A pergunta é longa demais (máximo ${CHECKIN_PROMPT_MAX}).` : null;
+}
+
+/** Pergunta do check-in: a da mentora ou a padrão. */
+export function checkinPromptOf(challenge) {
+  const text = typeof challenge?.checkinPrompt === 'string' ? challenge.checkinPrompt.trim() : '';
+  return text || DEFAULT_CHECKIN_PROMPT;
+}
+
+/** 'Texto, link e foto ou comprovante' (minúsculas depois do primeiro); vazio sem exigência. */
+export function requiresText(requires) {
+  const labels = normalizeRequires(requires).map((id, i) => {
+    const label = CHECKIN_REQUIREMENTS.find((r) => r.id === id).label;
+    return i === 0 ? label : label.toLowerCase();
+  });
+  if (labels.length <= 1) return labels.join('');
+  return `${labels.slice(0, -1).join(', ')} e ${labels.at(-1)}`;
+}
+
+export const REQUIRED_MESSAGES = Object.freeze({
+  body: 'A sua mentora pede um texto em cada dia cumprido. Conte o que você fez.',
+  links: 'A sua mentora pede pelo menos um link em cada dia cumprido (começando com https://).',
+  files: 'A sua mentora pede uma foto ou comprovante em cada dia cumprido. Salve o check-in sem marcar "Cumpri o dia", adicione o arquivo e marque de novo.',
+});
+
+/**
+ * Confere o check-in antes de enviar: só "Cumpri o dia" exige o que a mentora marcou. Devolve a lista de erros por campo
+ * (`body`, `links`, `files`), no mesmo formato do servidor.
+ */
+export function checkinRequirementErrors({ completed, body, links, filesCount }, requires) {
+  if (!completed) return [];
+  const need = new Set(normalizeRequires(requires));
+  const out = [];
+  if (need.has('text') && !String(body ?? '').trim()) out.push({ field: 'body', message: REQUIRED_MESSAGES.body });
+  if (need.has('link') && (!Array.isArray(links) || links.length === 0)) out.push({ field: 'links', message: REQUIRED_MESSAGES.links });
+  if (need.has('file') && !(Number(filesCount) > 0)) out.push({ field: 'files', message: REQUIRED_MESSAGES.files });
+  return out;
+}
+
+/**
+ * 400 do servidor por falta do obrigatório: `body` e `links` caem nos campos do formulário com a mensagem do servidor;
+ * `files` (sem campo no formulário) vira o aviso que explica como anexar antes de marcar o dia.
+ */
+export function friendlyRequirementErrors(errors) {
+  return (Array.isArray(errors) ? errors : []).map((e) => (e?.field === 'files' ? { field: 'files', message: REQUIRED_MESSAGES.files } : e));
 }
 
 /** O erro pede recarregar o check-in (alterado em outro lugar ou prazo encerrado)? */

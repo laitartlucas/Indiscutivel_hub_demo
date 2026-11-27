@@ -12,15 +12,20 @@ import {
   bodyError,
   canAddFile,
   checkinDays,
+  checkinPromptOf,
+  checkinRequirementErrors,
   closingDay,
   dayTitle,
   defaultCheckinDay,
   evidenceFileError,
   formatBytes,
+  friendlyRequirementErrors,
   journeyErrorMessage,
   linksError,
   mapLinkErrors,
   needsReload,
+  normalizeRequires,
+  requiresText,
   splitLinks,
   storageUsage,
   todayInBrasilia,
@@ -70,6 +75,11 @@ export function mountChallengeCheckins({ host, api, challenge }) {
   let dirty = false;
   let uploading = false;
   const today = todayInBrasilia();
+  // Check-in personalizado pela mentora (ajustes de 26/11): a pergunta dela e o que é obrigatório ao marcar "Cumpri o dia".
+  const prompt = checkinPromptOf(challenge);
+  const requires = normalizeRequires(challenge.checkinRequires);
+  const needs = (id) => requires.includes(id);
+  const requiredMark = (id) => (needs(id) ? html` <span class="adj-required">obrigatório<span class="sr-only"> ao marcar Cumpri o dia</span></span>` : '');
 
   mount(host, html`<section class="growth-card jr-ck-card" aria-labelledby="ck-title">
     <div class="growth-card-head"><h2 id="ck-title">Check-ins</h2><span class="growth-card-note">Um registro por dia do desafio</span></div>
@@ -92,7 +102,7 @@ export function mountChallengeCheckins({ host, api, challenge }) {
     const full = !canAddFile(row);
     const ro = readOnly();
     return html`<div class="jr-evidence" aria-labelledby="ck-ev-title">
-      <h4 class="jr-subhead" id="ck-ev-title">Fotos e comprovantes</h4>
+      <h4 class="jr-subhead" id="ck-ev-title">Fotos e comprovantes${requiredMark('file')}</h4>
       <p class="jr-hint" id="ck-ev-hint">${demo
         ? 'Na demonstração, só imagens (reduzidas antes de salvar) e elas ficam só neste navegador. PDF funciona na versão completa.'
         : `Até ${FILES_PER_CHECKIN} arquivos por dia. Fotos são reduzidas antes do envio; comprovantes podem ser imagem ou PDF de até 3 MB.`}</p>
@@ -125,8 +135,9 @@ export function mountChallengeCheckins({ host, api, challenge }) {
         ${row?.feedback ? html`<div class="jr-feedback"><p class="jr-feedback-cap">Retorno da mentora${row.feedbackByName ? ` · ${row.feedbackByName}` : ''}</p><p class="jr-feedback-text">${row.feedback}</p></div>` : ''}
         <form id="ck-form" class="jr-form" novalidate aria-labelledby="ck-day-title">
           <div id="ck-banner"></div>
-          ${textarea({ id: 'ck-text', name: 'body', label: 'Como foi o seu dia no desafio?', value: row?.body ?? '', rows: 5, max: BODY_MAX, hint: `O que você fez, o que aprendeu, o que travou. Até ${BODY_MAX.toLocaleString('pt-BR')} caracteres.`, disabled: ro })}
-          ${textarea({ id: 'ck-links', name: 'links', label: 'Links (opcional)', value: (row?.links ?? []).join('\n'), rows: 3, hint: `Um por linha, até ${LINKS_MAX}, começando com https:// (post, vídeo, página).`, disabled: ro })}
+          ${requires.length ? html`<p class="adj-requires-note" id="ck-requires">${icon('info', { size: 15, stroke: 2 })}<span>Para marcar "Cumpri o dia", a sua mentora pede: <strong>${requiresText(requires)}</strong>.</span></p>` : ''}
+          ${textarea({ id: 'ck-text', name: 'body', label: html`${prompt}${requiredMark('text')}`, value: row?.body ?? '', rows: 5, max: BODY_MAX, hint: `O que você fez, o que aprendeu, o que travou. Até ${BODY_MAX.toLocaleString('pt-BR')} caracteres.`, disabled: ro })}
+          ${textarea({ id: 'ck-links', name: 'links', label: needs('link') ? html`Links${requiredMark('link')}` : 'Links (opcional)', value: (row?.links ?? []).join('\n'), rows: 3, hint: `Um por linha, até ${LINKS_MAX}, começando com https:// (post, vídeo, página).`, disabled: ro })}
           <label class="check-row jr-done" for="ck-done"><input${attrs({ type: 'checkbox', id: 'ck-done', name: 'completed', class: 'check-input', checked: row?.completed === true, disabled: ro })}><span><strong>Cumpri o dia</strong><span class="jr-done-hint">Marque quando tiver feito o que o desafio pede para hoje.</span></span></label>
           ${ro ? '' : html`<div class="jr-form-actions">${button({ label: row ? 'Salvar alterações' : 'Salvar check-in', type: 'submit', busyLabel: 'Salvando…', iconStart: icon('check', { size: 16, stroke: 2 }) })}</div>`}
         </form>
@@ -201,6 +212,16 @@ export function mountChallengeCheckins({ host, api, challenge }) {
         const text = values.body.trim();
         const payload = { body: text || null, links: splitLinks(values.links), completed: form.querySelector('#ck-done').checked };
         if (row) payload.version = row.version;
+        // O que a mentora marcou como obrigatório só vale ao marcar "Cumpri o dia" (o servidor confere de novo: 400 no campo).
+        const missing = checkinRequirementErrors({ ...payload, filesCount: row?.files?.length ?? 0 }, requires);
+        if (missing.length) {
+          const orphan = formApi.applyServerErrors(missing);
+          if (orphan.length) {
+            mount(banner, alert({ tone: 'danger', message: orphan[0] }));
+            if (missing.length === orphan.length) form.querySelector('#ck-done')?.focus();
+          }
+          return;
+        }
         try {
           const saved = await api.put(`${base}/${encodeURIComponent(day)}`, payload);
           if (disposed) return;
@@ -210,7 +231,7 @@ export function mountChallengeCheckins({ host, api, challenge }) {
           repaintParts();
         } catch (error) {
           if (disposed) return;
-          const orphan = formApi.applyServerErrors(mapLinkErrors(error?.errors));
+          const orphan = formApi.applyServerErrors(friendlyRequirementErrors(mapLinkErrors(error?.errors)));
           const message = journeyErrorMessage(error);
           if (needsReload(error)) {
             toast(message, { tone: 'danger' });

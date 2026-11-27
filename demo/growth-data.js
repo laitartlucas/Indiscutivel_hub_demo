@@ -93,3 +93,36 @@ export function isEligible(classNames, studentClass) {
 
 export const completionPct = (done, total) => (total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0);
 
+
+/**
+ * Ícones que a mentora pode escolher para uma conquista (ajuste D4, 26/11/2026): lista fixa de ícones do próprio app, sem
+ * upload. `key` é o valor gravado em `icon` (null = o ícone da categoria, como antes). Mesma lista de
+ * server/src/domain/growth.ts (chaves da biblioteca web/js/ih-icons.js).
+ */
+export const ACHIEVEMENT_ICONS = [
+  { key: 'trophy', label: 'Troféu' },
+  { key: 'star', label: 'Estrela' },
+  { key: 'rocket', label: 'Foguete' },
+  { key: 'heart', label: 'Coração' },
+  { key: 'gem', label: 'Diamante' },
+  { key: 'crown', label: 'Coroa' },
+  { key: 'leads', label: 'Alvo' },
+  { key: 'bolt', label: 'Raio' },
+  { key: 'conquistas', label: 'Medalha' },
+  { key: 'book', label: 'Livro' },
+  { key: 'mic', label: 'Microfone' },
+  { key: 'camera', label: 'Câmera' },
+  { key: 'megafone', label: 'Megafone' },
+  { key: 'relatorios', label: 'Gráfico' },
+  { key: 'dollar', label: 'Cifrão' },
+  { key: 'calendar', label: 'Calendário' },
+  { key: 'equipe', label: 'Equipe' },
+  { key: 'flame', label: 'Chama' },
+  { key: 'check', label: 'Check' },
+  { key: 'gift', label: 'Presente' },
+  { key: 'map', label: 'Mapa' },
+  { key: 'bulb', label: 'Lâmpada' },
+  { key: 'handshake', label: 'Aperto de mãos' },
+  { key: 'flower', label: 'Flor' },
+];
+export const ACHIEVEMENT_ICON_KEYS = ACHIEVEMENT_ICONS.map((i) => i.key);

@@ -144,12 +144,12 @@ function renderKpis(summary, overview, overviewFailed) {
     if (overview) return statCard({ label, value: String(overview.kpis[key]), iconName, note });
     return statCard({ label, value: '—', iconName, note: overviewFailed ? 'indisponível agora' : 'carregando…' });
   });
-  // Alunas ativas das alunas: só os dois números agregados, auto-informados por cada aluna (nunca CRM, nunca valor por aluna).
+  // Alunas ativas das alunas: só os dois números agregados, calculados dos clientes de cada aluna (nunca nomes, nunca valor por aluna).
   const net = overview?.network;
   const network = net && Number.isInteger(net.total)
     ? [
-        statCard({ label: 'Alunas ativas das alunas', value: formatCount(net.total), iconName: 'alunas', note: `soma do que ${net.reporting} de ${net.students} alunas informaram` }),
-        statCard({ label: 'Média por aluna', value: formatAverage(net.average), iconName: 'progresso', note: net.average === null ? 'ninguém informou ainda' : 'alunas ativas, entre quem informou' }),
+        statCard({ label: 'Alunas ativas das alunas', value: formatCount(net.total), iconName: 'alunas', note: `soma dos clientes de ${net.students} ${net.students === 1 ? 'aluna' : 'alunas'}` }),
+        statCard({ label: 'Média por aluna', value: formatAverage(net.average), iconName: 'progresso', note: net.average === null ? 'nenhuma aluna com clientes ainda' : 'clientes por aluna' }),
       ]
     : [];
   return html`${summary.totalStudents === 0 ? renderEmpty() : ''}

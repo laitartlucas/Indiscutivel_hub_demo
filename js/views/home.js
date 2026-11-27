@@ -31,7 +31,7 @@ import { mountActiveCard } from '../ui/active-students.js';
 import { iaCard } from '../ui/ia-link.js';
 import { focusHeading, mount } from '../lib/dom.js';
 import { levelNumber, nextLevelText, xpBar } from '../lib/progress.js';
-import { isPhase, phaseLabel, phaseNumber } from '../lib/journey.js';
+import { isPhase, phaseDetails, phaseLabel, phaseNumber, phaseRangeText } from '../lib/journey.js';
 import { sessionLine } from '../lib/mentora.js';
 import { applySizes } from '../lib/widths.js';
 import {
@@ -408,16 +408,20 @@ export function renderHome({ root, session, api, navigate }) {
   const progressEl = root.querySelector('#dash-progress');
   const mentoringEl = root.querySelector('#dash-mentoring');
 
-  // Minhas alunas ativas: número auto-informado (a mentora vê só ele). Cartão independente: falha e tenta de novo sozinho.
+  // Alunas ativas (clientes): calculado dos clientes da aluna (a mentora vê só o número). Cartão independente: falha e tenta de novo sozinho.
   const disposeActive = mountActiveCard({ host: root.querySelector('#dash-active'), api });
 
   // Nível e XP: região opcional. Qualquer falha deixa o cartão de fora, sem afetar o resto do Painel.
   // A fase atual da jornada (GET /journey) entra discreta dentro do mesmo cartão, quando as duas respostas chegam.
   let phase = null;
+  let phaseList = null;
   const paintPhase = () => {
     const el = progressEl.querySelector('#dash-phase');
     if (!el || !phase) return;
-    mount(el, html`<a href="#/progresso">Fase ${phaseNumber(phase.phase)} · ${phase.label || phaseLabel(phase.phase)}</a>`);
+    // Faixa de faturamento e o primeiro objetivo da fase (ajustes de 26/11); os demais ficam em Meu progresso.
+    const info = phaseDetails(phaseList).find((d) => d.phase === phase.phase);
+    const range = phaseRangeText(info?.range);
+    mount(el, html`<a href="#/progresso">Fase ${phaseNumber(phase.phase)} · ${phase.label || phaseLabel(phase.phase)}</a>${range ? html`<span class="dash-phase-range"> · ${range}</span>` : ''}${info?.goals?.length ? html`<span class="dash-phase-goal">${info.goals.length === 1 ? 'Objetivo' : 'Objetivos'}: ${info.goals.join(' · ')}</span>` : ''}`);
     el.hidden = false;
   };
   api
@@ -434,6 +438,7 @@ export function renderHome({ root, session, api, navigate }) {
     .then((j) => {
       if (disposed || !isPhase(j?.current?.phase)) return;
       phase = j.current;
+      phaseList = j.phases ?? null;
       paintPhase();
     })
     .catch(() => {});

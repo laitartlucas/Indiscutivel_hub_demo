@@ -11,7 +11,9 @@ import { createCommercialDemo } from './mock-commercial.js';
 import { createFinanceDemo } from './mock-finance.js';
 import { createMarketingDemo } from './mock-marketing.js';
 import { createJourneyDemo } from './mock-journey.js';
+import { createSubmissionsDemo } from './mock-submissions.js';
 import { migrateJourney } from './seed-journey.js';
+import { migrateAdjustments } from './seed-adjustments.js';
 import { createRevenueDemo } from './mock-revenue.js';
 import { createReports7Demo } from './mock-reports7.js';
 import { migrateRevenue } from './seed-revenue.js';
@@ -397,10 +399,14 @@ export function createDemoApi(options = {}) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed?.schema === SCHEMA_VERSION && Array.isArray(parsed.users)) return parsed;
-        // Versão 19 (antes da Entrega 6): mantém o que a pessoa já fez e só acrescenta o faturamento autodeclarado (e `revenue.view` à assistente).
-        if (parsed?.schema === 19 && Array.isArray(parsed.users)) return migrateRevenue(parsed, clock(), SCHEMA_VERSION, PERMISSIONS);
-        // Versão 18 (antes da Entrega 5): acrescenta a jornada e os check-ins e, depois, o faturamento.
-        if (parsed?.schema === 18 && Array.isArray(parsed.users)) return migrateRevenue(migrateJourney(parsed, clock(), 19), clock(), SCHEMA_VERSION, PERMISSIONS);
+        // Versão 20 (antes dos ajustes de 26/11): mantém tudo e só acrescenta evidências/validações, ícones e check-in personalizado.
+        if (parsed?.schema === 20 && Array.isArray(parsed.users)) return migrateAdjustments(parsed, clock(), SCHEMA_VERSION);
+        // Versão 19 (antes da Entrega 6): mantém o que a pessoa já fez, acrescenta o faturamento autodeclarado (e `revenue.view` à assistente) e os ajustes.
+        if (parsed?.schema === 19 && Array.isArray(parsed.users)) return migrateAdjustments(migrateRevenue(parsed, clock(), 20, PERMISSIONS), clock(), SCHEMA_VERSION);
+        // Versão 18 (antes da Entrega 5): acrescenta a jornada e os check-ins, depois o faturamento e os ajustes.
+        if (parsed?.schema === 18 && Array.isArray(parsed.users)) {
+          return migrateAdjustments(migrateRevenue(migrateJourney(parsed, clock(), 19), clock(), 20, PERMISSIONS), clock(), SCHEMA_VERSION);
+        }
       }
     } catch {
       // cópia ilegível: recomeça do exemplo
@@ -1879,7 +1885,7 @@ export function createDemoApi(options = {}) {
   };
   const NOTIFICATION_LINKS = [
     /^#\/$/,
-    /^#\/(tarefas|calendario|perfil|configuracoes|alunas|leads|pessoas|oportunidades|empresas|ajuda|notificacoes|metas|progresso|conquistas|desafios|gestao\/conquistas|gestao\/desafios|gestao\/checkins)$/,
+    /^#\/(tarefas|calendario|perfil|configuracoes|alunas|leads|pessoas|oportunidades|empresas|ajuda|notificacoes|metas|progresso|conquistas|desafios|gestao\/conquistas|gestao\/desafios|gestao\/checkins|gestao\/validacoes)$/,
     /^#\/(alunas|leads|oportunidades|empresas|desafios)\/[0-9a-f-]{36}$/i,
     /^#\/comercial(\/(contatos|pipeline|atividades))?$/,
     /^#\/(faturamento|faturamento-alunas)$/,
@@ -2314,6 +2320,9 @@ export function createDemoApi(options = {}) {
   const growth = createGrowthDemo({
     getDb: () => db, clock, stamp, newId, persist, awardXp, addNotification, levelFor, XP_DAY_OFFSET, UUID, CONTROL_CHARS, MULTILINE_CONTROL_CHARS,
     Errors, HttpError, createIssues, requireBody, onlyKeys, readVersion, requireStudent, requireAuth,
+    // Evidência e validação das ações (lido só na hora da chamada: o módulo é criado mais abaixo).
+    submissionFor: (studentId, actionId) => submissionsDemo.submissionFor(studentId, actionId),
+    submissions: () => submissionsDemo,
   });
 
   // Ranking (opt-in) e Relatórios da aluna (mesmas regras do servidor; ver mock-reports.js).
@@ -2335,6 +2344,23 @@ export function createDemoApi(options = {}) {
     actor: () => findUser(realActorId ?? session?.userId),
     // Lido só na hora da chamada (a equipe é criada mais abaixo).
     permissionsOf: (user) => team.permissionsOf(user),
+    // Fase sugerida (ajuste D2): o acumulado autodeclarado; na mentora, só para quem fez a requisição e tem `revenue.view`.
+    revenueTotalOf: (studentId) => revenue.revenueTotalOf(studentId),
+    canSeeRevenue() {
+      const who = findUser(realActorId ?? session?.userId);
+      return Boolean(who && team.permissionsOf(who).includes('revenue.view'));
+    },
+  });
+
+  // Evidência das ações de desafio e validação pela equipe (ajuste D3; ver mock-submissions.js).
+  const submissionsDemo = createSubmissionsDemo({
+    getDb: () => db, stamp, newId, Errors, createIssues, requireBody, onlyKeys, readQuery, requireAuth, requireStudent, addNotification,
+    PAGING, PAGING_DEFAULTS, UUID, MULTILINE_CONTROL_CHARS,
+    today: () => xpDay(clock().toISOString()),
+    actor: () => findUser(realActorId ?? session?.userId),
+    permissionsOf: (user) => team.permissionsOf(user),
+    growth: () => growth,
+    journey: () => journey,
   });
 
   // Faturamento autodeclarado e marcos 10k/30k/50k/100k + PAD GOLD (mesmas regras do servidor; ver mock-revenue.js).
@@ -2418,6 +2444,7 @@ export function createDemoApi(options = {}) {
     ...marketing.routes,
     ...growth.routes,
     ...journey.routes,
+    ...submissionsDemo.routes,
     ...revenue.routes,
     ...mentoriaPanel.routes,
     ...followupDemo.routes,

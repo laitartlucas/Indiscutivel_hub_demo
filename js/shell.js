@@ -49,6 +49,8 @@ const NAV_ADMIN = [
   { id: 'mg-challenges', label: 'Desafios', href: '#/gestao/desafios', icon: 'desafios', group: 'Crescimento', bottom: false, perm: 'challenges.manage' },
   // Check-ins: o que as alunas registram por dia nos desafios (leitura sob students.view; o retorno pede challenges.manage).
   { id: 'mg-checkins', label: 'Check-ins', href: '#/gestao/checkins', icon: 'check', group: 'Crescimento', bottom: false, perm: 'students.view' },
+  // Validações: evidências das ações dos desafios (leitura sob students.view; Validar/Devolver pedem challenges.manage).
+  { id: 'mg-validations', label: 'Validações', href: '#/gestao/validacoes', icon: 'tarefas', group: 'Crescimento', bottom: false, perm: 'students.view' },
   { id: 'mg-achievements', label: 'Conquistas', href: '#/gestao/conquistas', icon: 'conquistas', group: 'Crescimento', bottom: false, perm: 'achievements.manage' },
   // Análises: relatórios da mentoria. Engajamento e jornada sob reports.view; as abas de faturamento (revenue.view) e de
   // negócio (business.view, só números agregados por aluna, nunca clientes nem campanhas) aparecem só com a permissão delas.

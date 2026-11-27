@@ -16,7 +16,7 @@ const STUDENT_SECTIONS = [
       'O cartão verde "Seu próximo movimento" resume quantas oportunidades estão em negociação, destaca as que esperam contato e leva ao Pipeline.',
       '"Vendas ganhas" soma as oportunidades ganhas e leva aos seus clientes. "Funis em andamento" mostra, no mês, os funis com negociações abertas e vendas ganhas.',
       '"Foco de hoje" mostra quantas tarefas do dia já foram concluídas. "Contatos recentes" e "Produtos recentes" são atalhos para os últimos cadastros.',
-      '"Minhas alunas ativas" é o número que você mesma informa: quantas alunas ativas você tem hoje. Toque em "Atualizar" quando mudar; o Painel mostra a data da última atualização, a variação em relação ao mês anterior e os últimos 6 meses. Sua mentora vê só esse número, nunca os seus clientes nem valores.',
+      '"Alunas ativas (clientes)" é calculado sozinho a partir dos seus clientes: contatos com uma oportunidade ganha ou uma venda ativa (a mesma regra da situação Cliente). Não precisa digitar nada. Ao lado do número aparece quantas viraram clientes desde o dia 1º do mês, e "Ver clientes" abre a lista. Sua mentora vê só esse número, nunca os seus clientes nem valores.',
       '"Tire dúvidas com a IA da sua mentora" abre a IA Indiscutível em uma nova aba.',
       'Se a sua mentora redefiniu a sua senha por um link, o Painel avisa por até 30 dias. Toque em "Entendi" para dispensar o aviso neste aparelho.',
       'No fim do Painel, "Meu negócio" mostra o mês, o trimestre ou o ano em três grupos, cada um com os números do próprio módulo e um link para ele: Comercial (leads, oportunidades abertas e o valor em negociação, conversão e vendas fechadas), Financeiro (contratado, recebido, a receber, vencido e contratos em aberto) e Marketing (investimento, CPL, CAC, ROAS, campanhas ativas, as 3 origens com mais leads e os 3 funis com mais receita). Os grupos nunca se somam: vender não é receber, e o seu faturamento declarado fica à parte.',
@@ -115,8 +115,11 @@ const STUDENT_SECTIONS = [
     title: 'Minha jornada e Check-ins',
     intro: 'A sua fase na mentoria e o registro diário dos desafios.',
     items: [
-      'Em Meu progresso, o cartão "Minha jornada" mostra as 4 fases da mentoria (Método Validado, Autoridade, Escala e Gestão), com a sua fase atual em destaque, e a linha do tempo com as datas e as observações da sua mentora. A fase é registrada por ela: nada muda sozinho. O Painel mostra a fase atual no cartão "Minha evolução".',
+      'Em Meu progresso, o cartão "Minha jornada" mostra as 4 fases da mentoria com a faixa de faturamento acumulado e os objetivos de cada uma: 01 Método Validado (até R$ 30 mil; vender 10 mentorias), 02 Autoridade (de R$ 30 mil a R$ 50 mil; produção de conteúdo, mais alunas ativas, comunidade + individual e funis), 03 Escala (de R$ 50 mil a R$ 100 mil; primeiras contratações e eventos presenciais) e 04 Gestão (acima de R$ 100 mil; contratação de time, escala de vender no automático e eventos presenciais). A sua fase atual fica em destaque, com a linha do tempo e as observações da sua mentora.',
+      'A fase é registrada pela sua mentora: nada muda sozinho, nem quando o seu faturamento declarado passa de uma faixa. O Painel mostra a fase atual, a faixa e os objetivos no cartão "Minha evolução".',
       'Na página de um desafio em que você está inscrita, a seção Check-ins guarda um registro por dia: o que você fez (texto), até 5 links (começando com https://) e "Cumpri o dia". O dia de hoje vem selecionado; troque o dia na lista para registrar um dia anterior do desafio.',
+      'A sua mentora pode trocar a pergunta do check-in (por exemplo, "Quantas conversas você abriu hoje?") e pedir texto, link e/ou foto ou comprovante em cada dia cumprido. O que for obrigatório aparece marcado como "obrigatório"; sem isso, "Cumpri o dia" não é salvo. Quando a foto é obrigatória, salve o dia sem marcar "Cumpri o dia", adicione a foto e marque de novo.',
+      'Nas ações que você marca num desafio, o botão "Enviar evidência" guarda o que você fez: um texto curto, até 3 links e até 3 fotos ou PDF. Quando o desafio diz que os pontos entram depois da validação, a ação fica "Aguardando validação" até a equipe conferir: "Validada" soma o XP da ação; "Devolvida" mostra o comentário da equipe e o botão "Corrigir e reenviar". Você recebe um aviso no sino nos dois casos.',
       'Em "Fotos e comprovantes" você anexa até 5 arquivos por dia. Fotos são reduzidas no seu aparelho antes do envio; comprovantes podem ser imagem ou PDF de até 3 MB. O medidor mostra quanto do seu espaço (50 MB) já foi usado; remova arquivos que não precisa mais para liberar espaço.',
       'O histórico mostra cada dia registrado com o retorno da sua mentora, quando ela responder (você também recebe um aviso no sino). Só você e a sua mentora veem os seus check-ins e arquivos.',
       'Você pode editar e anexar até 7 dias depois do fim do desafio. Depois disso, os check-ins ficam só para leitura.',
@@ -182,7 +185,7 @@ const STUDENT_SECTIONS = [
       'A sua mentora (e a equipe dela, se tiver a permissão) pode ver só números agregados da sua Central Comercial: quantos contatos novos, quantas oportunidades em negociação, ganhas e perdidas, os valores somados e a conversão por funil. Do Financeiro, ela vê só os totais: contratado, recebido, a receber, vencido e o número de vendas, nunca os clientes nem as descrições das vendas. Do Marketing, só os números (investimento, leads, CPL, clientes novos, CAC, receita, ROAS, ROI e quantas campanhas estão ativas), nunca os nomes das campanhas.',
       'Esses números agregados aparecem, em R$ inclusive, na página de cada aluna e também somados com os das outras alunas no Painel e nos Relatórios da mentora (por exemplo, "as 5 alunas com mais vendas no período"). Nunca com nomes de clientes, nomes de campanhas ou descrições de vendas.',
       'A sua mentora também vê o faturamento que você declara em Meu faturamento (valores do mês, acumulado e marcos, inclusive PAD GOLD). É outra medida: não se mistura com as vendas do Comercial.',
-      'Da sua conta, ela vê nome, e-mail, turma, situação do acesso, quando você entrou pela última vez, a sua fase na jornada, os seus desafios e check-ins e o número de "alunas ativas" que você mesma informa.',
+      'Da sua conta, ela vê nome, e-mail, turma, situação do acesso, quando você entrou pela última vez, a sua fase na jornada, os seus desafios, check-ins e evidências das ações e o número de "alunas ativas (clientes)", só o número, sem os nomes dos clientes.',
     ],
   },
 ];
@@ -193,7 +196,7 @@ const MENTORA_SECTIONS = [
     title: 'Painel',
     intro: 'Um retrato das suas alunas em três seções. Cada seção só aparece para quem tem a permissão dela.',
     items: [
-      'Alunas (permissão "Ver alunas"): total de alunas, ativas, convites pendentes, convites expirados, alunas que nunca acessaram, acessos nas últimas 24 horas e "Alunas ativas das alunas" (a soma do que cada aluna informou). "Jornada no período" mostra as alunas por fase, os desafios concluídos, os check-ins aguardando o seu retorno e as conquistas recentes (com o nome da aluna e a data).',
+      'Alunas (permissão "Ver alunas"): total de alunas, ativas, convites pendentes, convites expirados, alunas que nunca acessaram, acessos nas últimas 24 horas e "Alunas ativas das alunas" (a soma dos clientes de cada aluna, calculada pelo Hub). "Jornada no período" mostra as alunas por fase, os desafios concluídos, os check-ins aguardando o seu retorno e as conquistas recentes (com o nome da aluna e a data).',
       'Faturamento das alunas (permissão "Faturamento das alunas"): o acumulado declarado, as alunas PAD GOLD e os marcos em revisão. São valores informados pelas próprias alunas.',
       'Negócio das alunas (permissão "Indicadores de negócio das alunas"): no mês, no trimestre ou no ano, os totais somando as suas alunas, cada natureza no seu grupo (Comercial, Financeiro e Marketing, que nunca se somam entre si), e as 5 alunas com mais vendas ganhas. Só números: nunca nomes de clientes, de campanhas ou descrições de vendas.',
     ],
@@ -205,7 +208,7 @@ const MENTORA_SECTIONS = [
     items: [
       'Busque por nome, e-mail ou telefone, filtre pela situação e ordene por nome, cadastro ou último acesso.',
       'As situações são: Ativa, Convite pendente, Convite expirado, Sem convite enviado, Bloqueada e Inativa. Abra uma aluna para ver os dados, os convites e as ações disponíveis.',
-      'A coluna "Alunas ativas" mostra o número que cada aluna informa sobre as alunas dela (cada aluna também é mentora), com a variação em relação ao mês anterior e há quantos dias foi atualizado. "—" quer dizer que ela ainda não informou. Clique no título da coluna (ou use "Ordenar por") para ordenar, e use as faixas (Sem informar, 0, 1 a 5, 6 a 10, 11 ou mais) para filtrar. O número é informado pela própria aluna: o Hub não o calcula do CRM dela.',
+      'A coluna "Alunas ativas" mostra quantos clientes cada aluna tem no Hub (cada aluna também é mentora; contatos com oportunidade ganha ou venda ativa), calculado sozinho, e quantas viraram clientes desde o dia 1º do mês. Você vê só o número, nunca os clientes nem os valores. Clique no título da coluna (ou use "Ordenar por") para ordenar, e use as faixas para filtrar.',
     ],
   },
   {
@@ -213,11 +216,16 @@ const MENTORA_SECTIONS = [
     title: 'Jornada e Check-ins',
     intro: 'A fase de cada aluna na mentoria e o que elas registram por dia nos desafios.',
     items: [
-      'No perfil da aluna, o bloco Jornada mostra a fase atual (Método Validado, Autoridade, Escala ou Gestão) e o histórico. "Alterar fase" registra a nova fase com uma observação opcional: a aluna vê a fase, a data e a observação, e recebe um aviso. A fase nunca muda sozinha; voltar de fase também fica no histórico. Precisa da permissão de gerenciar alunas.',
+      'No perfil da aluna, o bloco Jornada mostra a fase atual (Método Validado, Autoridade, Escala ou Gestão), a faixa de faturamento e os objetivos dela, e o histórico. "Alterar fase" mostra as faixas e os objetivos das 4 fases e registra a nova fase com uma observação opcional: a aluna vê a fase, a data e a observação, e recebe um aviso. A fase nunca muda sozinha; voltar de fase também fica no histórico. Precisa da permissão de gerenciar alunas.',
+      'Com a permissão "Faturamento das alunas", o bloco Jornada e o diálogo "Alterar fase" mostram a fase sugerida pelo faturamento acumulado que a aluna declarou (até R$ 30 mil, Fase 01; de R$ 30 mil a R$ 50 mil, Fase 02; de R$ 50 mil a R$ 100 mil, Fase 03; acima de R$ 100 mil, Fase 04). É só uma orientação: a troca continua sendo sua.',
       'Em Minhas alunas, a coluna Fase mostra a fase de cada uma, e o filtro "Fase" lista só as alunas de uma fase.',
       'O item Check-ins do menu reúne os registros diários das alunas nos desafios. Filtre por desafio, por aluna e pela situação (Aguardando retorno ou Com retorno). Cada check-in mostra o texto, os links (abrem em nova aba), as fotos (toque para ver maior) e os comprovantes (para baixar).',
       '"Dar retorno" envia a sua resposta para a aluna, que recebe um aviso. Um novo retorno substitui o anterior. Precisa da permissão de gerenciar desafios.',
       'Em Desafios, "Participantes e check-ins" abre a lista de alunas do desafio: quem concluiu, quem está em dia (check-in nos últimos 3 dias), quem está atrasada e quem não começou, com o último check-in e os retornos pendentes.',
+      'No editor do desafio, "Pergunta do check-in" troca o "Como foi o seu dia no desafio?" que a aluna vê, e "Obrigatório no check-in" pede texto, link e/ou foto ou comprovante em cada dia cumprido. Sem nada marcado, tudo continua opcional.',
+      '"Pontos só depois da validação da equipe" (ligado por padrão nos desafios novos; nos que já existiam, ligue no editor): nas ações que a aluna marca, ela envia uma evidência (texto, até 3 links e até 3 fotos ou PDF) e o XP só entra quando alguém da equipe validar. Desligado, a ação conta na hora e a evidência é opcional. As ações medidas pelo Hub não passam por validação.',
+      'O item Validações do menu reúne as evidências das alunas. Filtre por desafio, por aluna e pela situação (Aguardando validação, Devolvidas, Validadas ou Todas). Cada evidência mostra o texto, os links (abrem em nova aba), as fotos (toque para ver maior) e os PDFs (para baixar). "Validar" soma o XP da ação uma vez só; "Devolver" pede um comentário e a aluna corrige e reenvia. Ler pede a permissão de ver alunas; validar e devolver, a de gerenciar desafios.',
+      'Em Conquistas, o editor de cada conquista tem o campo "Ícone": escolha um dos ícones do Hub (troféu, estrela, foguete, coroa e outros) ou deixe "Ícone da categoria". O ícone escolhido aparece para a aluna em Conquistas e no aviso de conquista desbloqueada.',
     ],
   },
   {

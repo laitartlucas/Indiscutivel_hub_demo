@@ -35,6 +35,7 @@ import { renderFollowup } from './views/followup.js';
 import { renderMentoraChallenges } from './views/mentora-challenges.js';
 import { renderMentoraChallengeDetail } from './views/mentora-challenge-detail.js';
 import { renderMentoraCheckins } from './views/mentora-checkins.js';
+import { renderMentoraValidations } from './views/mentora-validations.js';
 import { renderMentoraReports } from './views/mentora-reports.js';
 import { renderMentoraRevenue } from './views/mentora-revenue.js';
 import { renderRevenue } from './views/revenue.js';
@@ -156,6 +157,7 @@ const VIEWS = {
   mentoraChallenges: { render: renderMentoraChallenges, title: 'Desafios' },
   mentoraChallengeDetail: { render: renderMentoraChallengeDetail, title: 'Desafio' },
   mentoraCheckins: { render: renderMentoraCheckins, title: 'Check-ins' },
+  mentoraValidations: { render: renderMentoraValidations, title: 'Validações' },
   followup: { render: renderFollowup, title: 'Acompanhamento' },
   mentoraRevenue: { render: renderMentoraRevenue, title: 'Faturamento das alunas' },
   mentoraReports: { render: renderMentoraReports, title: 'Relatórios da mentoria' },
@@ -235,6 +237,9 @@ async function start() {
 
 // Equipe: a cada troca de tela relê as permissões (se a mentora mudou o papel, o menu e a tela acompanham sem recarregar).
 window.addEventListener('hashchange', () => {
+  // O endereço de fato mudou: telas que gravam filtros com replaceState (sem hashchange) deixam a chave antiga igual à nova
+  // quando se volta ao endereço de antes, e a tela não seria refeita.
+  lastKey = null;
   render();
   session.syncPermissions();
 });

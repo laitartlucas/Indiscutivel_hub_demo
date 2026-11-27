@@ -4,6 +4,7 @@
 import { buildQuery } from './query.js';
 import { safeInternalLink } from './combobox.js';
 import { tzOffsetMinutes } from './tasks.js';
+import { iconGlyph } from './achievement-icons.js';
 
 export const REFRESH_INTERVAL_MS = 60_000;
 /** Quantas notificações o painel do sino carrega (as não lidas vêm primeiro). */
@@ -26,6 +27,10 @@ export const KIND_META = {
   phase_changed: { icon: 'progresso', tone: 'gold' },
   checkin_feedback: { icon: 'chat', tone: 'green' },
   checkin_received: { icon: 'desafios', tone: 'sage' },
+  // Evidência das ações de desafio (ajustes de 26/11): enviada (equipe), validada e devolvida (aluna).
+  action_submitted: { icon: 'tarefas', tone: 'sage', label: 'Evidência para validar' },
+  action_validated: { icon: 'check', tone: 'gold', label: 'Ação validada' },
+  action_rejected: { icon: 'refresh', tone: 'wine', label: 'Ação devolvida' },
   // Faturamento autodeclarado (Entrega 6): marco alcançado, PAD GOLD e marco em revisão (aviso neutro, não alarme).
   revenue_milestone: { icon: 'conquistas', tone: 'gold', label: 'Marco de faturamento' },
   pad_gold: { icon: 'gem', tone: 'gold', label: 'PAD GOLD' },
@@ -33,6 +38,17 @@ export const KIND_META = {
 };
 const FALLBACK_META = { icon: 'bell', tone: 'paper' };
 export const kindMeta = (kind) => (Object.hasOwn(KIND_META, kind) ? KIND_META[kind] : FALLBACK_META);
+
+/**
+ * Ícone de UMA notificação: o do tipo, salvo a conquista desbloqueada com ícone escolhido pela mentora (ajustes de 26/11),
+ * que usa o mesmo ícone da conquista. O ícone pode vir em `icon`, `meta.icon` ou `data.icon`; chave desconhecida é ignorada.
+ */
+export function notificationIcon(item) {
+  const meta = kindMeta(item?.kind);
+  if (item?.kind !== 'achievement_unlocked') return meta.icon;
+  const key = item.icon ?? item.meta?.icon ?? item.data?.icon ?? item.achievement?.icon ?? null;
+  return iconGlyph(key) ?? meta.icon;
+}
 
 /** Link seguro da notificação (rota interna) ou null. */
 export const notificationLink = (item) => safeInternalLink(item?.link);

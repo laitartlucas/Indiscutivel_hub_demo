@@ -9,7 +9,7 @@
 // da CSP (img-src 'self' data:). As rotas de download (GET /checkin-files/:id e /mentora/checkin-files/:id) também existem e
 // devolvem os bytes com os mesmos cabeçalhos do servidor.
 import { isEligible, phaseOf as challengePhaseOf } from './growth-data.js';
-import { brasiliaDay, checkinDayState, checkinWindow, currentPhase, fileFits, isValidDay, isValidLink, participantStatus, PHASES, phaseLabel, storageUsed, CHECKIN_LIMITS } from './journey-data.js';
+import { brasiliaDay, checkinDayState, checkinWindow, currentPhase, fileFits, isValidDay, isValidLink, checkinMissing, participantStatus, PHASES, phaseLabel, storageUsed, suggestedPhase, CHECKIN_LIMITS } from './journey-data.js';
 
 /** Caracteres de direção e de formatação (bidi) que disfarçam a extensão real de um nome de arquivo (igual ao servidor). */
 const BIDI_RANGES = [[0x061c, 0x061c], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2069], [0xfeff, 0xfeff]];
@@ -101,6 +101,14 @@ export function createJourneyDemo(d) {
     return { mime: `image/${match[1]}`, sizeBytes };
   }
 
+  /** Nome do arquivo enviado (mesmas mensagens do servidor). */
+  function readFileName(value, issues) {
+    if (typeof value !== 'string' || value.trim() === '') return void issues.add('name', 'Informe o nome do arquivo.');
+    if (value.trim().length > 120) return void issues.add('name', 'Nome de arquivo longo demais (máximo 120).');
+    if (CONTROL_CHARS.test(value.trim()) || BIDI_CHARS.test(value)) return void issues.add('name', 'O nome contém caracteres inválidos.');
+    return value.trim();
+  }
+
   // ---------------------------------------------------------------- fases
 
   const phasesOf = (studentId) => table('studentPhases').filter((p) => p.studentId === studentId);
@@ -125,19 +133,23 @@ export function createJourneyDemo(d) {
     return found;
   };
 
-  const withPhases = (j) => ({ ...j, phases: PHASES.map((p) => ({ phase: p.phase, label: p.label })) });
+  // Ajuste D2: cada fase com a faixa de faturamento e os objetivos, e a fase SUGERIDA pelo acumulado autodeclarado (null sem
+  // faturamento lançado). Só orienta: a fase nunca muda sozinha.
+  const phasesDto = () => PHASES.map((p) => ({ phase: p.phase, label: p.label, range: { ...p.range }, goals: [...p.goals] }));
+  const withPhases = (j, suggested) => ({ ...j, phases: phasesDto(), suggestedPhase: suggested });
 
   function getJourney(searchParams) {
     const u = d.requireStudent();
     readQuery(searchParams, {}, {});
-    return { status: 200, body: withPhases(journeyOf(u)) };
+    return { status: 200, body: withPhases(journeyOf(u), suggestedPhase(d.revenueTotalOf(u.id))) };
   }
 
   function mentoraJourney(id, searchParams) {
     d.requireAuth('admin');
     const student = studentOf(id);
     readQuery(searchParams, {}, {});
-    return { status: 200, body: withPhases(journeyOf(student)) };
+    // A sugestão vem do faturamento: só para quem fez a requisição de verdade e tem `revenue.view`.
+    return { status: 200, body: withPhases(journeyOf(student), d.canSeeRevenue() ? suggestedPhase(d.revenueTotalOf(student.id)) : null) };
   }
 
   function changePhase(id, body) {
@@ -162,7 +174,8 @@ export function createJourneyDemo(d) {
   // ---------------------------------------------------------------- check-ins
 
   const filesOf = (checkinId) => table('checkinFiles').filter((f) => f.checkinId === checkinId).sort((a, b) => cmp(a.createdAt, b.createdAt) || cmp(a.id, b.id));
-  const usedBytes = (studentId) => storageUsed(table('checkinFiles').filter((f) => f.studentId === studentId));
+  // O espaço da aluna é um só: arquivos dos check-ins + das evidências das ações (ajuste D3).
+  const usedBytes = (studentId) => storageUsed([...table('checkinFiles'), ...table('submissionFiles')].filter((f) => f.studentId === studentId));
   const fileDto = (f) => ({ id: f.id, kind: f.kind, mime: f.mime, name: f.name, sizeBytes: f.sizeBytes, url: f.dataUrl, createdAt: f.createdAt });
 
   function checkinDto(c) {
@@ -222,6 +235,22 @@ export function createJourneyDemo(d) {
     return row;
   }
 
+  /**
+   * Ajuste D5: o que a mentora marcou como obrigatório vale para TODO salvamento de um dia que vai ficar como "Cumpri o dia"
+   * (o `completed` do pedido ou, sem ele, o já salvo), conferindo o estado final (texto/links do corpo ou os já salvos +
+   * arquivos). 400 nos campos que faltam, na ordem `body`, `links`, `files`. Sem configuração, nada muda.
+   */
+  function assertRequirements(c, existing, change) {
+    const willBeCompleted = change.completed ?? existing?.completed ?? false;
+    if (!willBeCompleted) return;
+    const missing = checkinMissing(c.checkinRequires, {
+      body: change.body !== undefined ? change.body : (existing?.body ?? null),
+      links: change.links ?? existing?.links ?? [],
+      files: existing ? filesOf(existing.id).length : 0,
+    });
+    if (missing.length > 0) throw Errors.validation(missing);
+  }
+
   /** Aviso para a mentora dona: um por aluna, desafio e dia (a chave evita repetir). */
   function notifyReceived(u, c, day) {
     const owner = mentora();
@@ -241,7 +270,14 @@ export function createJourneyDemo(d) {
       .filter((x) => x.studentId === u.id && x.challengeId === c.id)
       .sort((a, b) => cmp(b.day, a.day))
       .map(checkinDto);
-    return { status: 200, body: { rows, closed: checkinWindow(c, today()).closed, storage: { usedBytes: usedBytes(u.id), limitBytes: DEMO_STORAGE_LIMIT_BYTES } } };
+    return {
+      status: 200,
+      body: {
+        rows, closed: checkinWindow(c, today()).closed, storage: { usedBytes: usedBytes(u.id), limitBytes: DEMO_STORAGE_LIMIT_BYTES },
+        // Check-in personalizado pela mentora (null / [] = como antes).
+        checkinPrompt: c.checkinPrompt ?? null, checkinRequires: [...(c.checkinRequires ?? [])],
+      },
+    };
   }
 
   function putCheckin(id, rawDay, body) {
@@ -259,6 +295,8 @@ export function createJourneyDemo(d) {
     const c = visibleChallenge(u, challengeId);
     assertWritable(u, c, day);
     const existing = findCheckin(u, c, day);
+    if (existing && (b.version === undefined || existing.version !== b.version)) throw Errors.conflict('version_conflict', VERSION_CONFLICT);
+    assertRequirements(c, existing, { body: text, links, completed: b.completed });
     let row;
     if (!existing) {
       row = insertCheckin(u, c, day, { body: text, links, completed: b.completed });
@@ -284,11 +322,7 @@ export function createJourneyDemo(d) {
     const issues = createIssues();
     onlyKeys(b, ['kind', 'name', 'dataUrl'], issues);
     if (!KINDS.includes(b.kind)) issues.add('kind', 'Tipo de arquivo inválido.');
-    let name;
-    if (typeof b.name !== 'string' || b.name.trim() === '') issues.add('name', 'Informe o nome do arquivo.');
-    else if (b.name.trim().length > 120) issues.add('name', 'Nome de arquivo longo demais (máximo 120).');
-    else if (CONTROL_CHARS.test(b.name.trim()) || BIDI_CHARS.test(b.name)) issues.add('name', 'O nome contém caracteres inválidos.');
-    else name = b.name.trim();
+    const name = readFileName(b.name, issues);
     if (typeof b.dataUrl !== 'string') issues.add('dataUrl', 'Envie o arquivo.');
     issues.throwIfAny();
     const image = checkImage(b.kind, b.dataUrl);
@@ -318,6 +352,10 @@ export function createJourneyDemo(d) {
     if (!row) throw Errors.notFound('Arquivo não encontrado.');
     const file = table('checkinFiles').find((f) => f.id === fileId && f.checkinId === row.id && f.studentId === u.id);
     if (!file) throw Errors.notFound('Arquivo não encontrado.');
+    // Dia já cumprido que exige arquivo: remover o último deixaria o dia fora da regra (D5).
+    if (row.completed && checkinMissing(c.checkinRequires, { body: row.body, links: row.links, files: filesOf(row.id).length - 1 }).some((m) => m.field === 'files')) {
+      throw Errors.conflict('checkin_requirements', 'Este dia está marcado como cumprido e exige um arquivo. Desmarque “Cumpri o dia” antes de remover.');
+    }
     db().checkinFiles = table('checkinFiles').filter((f) => f.id !== file.id);
     row.updatedAt = d.stamp();
     return { status: 200, body: checkinDto(row) };
@@ -443,5 +481,9 @@ export function createJourneyDemo(d) {
     ['GET', new RegExp(`^mentora/checkin-files/${SEG}$`), (m, q) => downloadMentora(m[1], q)],
   ];
 
-  return { routes, phaseOf };
+  return {
+    routes, phaseOf,
+    // Para as evidências das ações (mock-submissions.js): mesmas regras de arquivo e o mesmo espaço por aluna.
+    checkImage, fileResponse, readFileName, usedBytes, storageLimit: DEMO_STORAGE_LIMIT_BYTES,
+  };
 }

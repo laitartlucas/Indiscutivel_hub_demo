@@ -1,0 +1,111 @@
+/* ==========================================================================
+   Ajustes pedidos pela cliente (26/11): alunas ativas automáticas, fases com faixas e objetivos, evidência e validação
+   das ações de desafio, ícone das conquistas e check-in personalizado. Só tokens de tokens.css; situação nunca só por
+   cor (sempre texto + ícone); alvos de 44 px no celular; nada força rolagem lateral a partir de 320 px.
+   ========================================================================== */
+
+/* ---------- D1: Alunas ativas (clientes) ---------- */
+.as-auto { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--green-900); }
+.as-explain { margin: 0; font-size: var(--fs-small); line-height: 1.55; color: var(--brown); overflow-wrap: anywhere; }
+.as-link { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; font-size: var(--fs-small); font-weight: 700; color: var(--green-900); text-decoration: underline; text-decoration-color: var(--gold-500); text-underline-offset: 3px; white-space: nowrap; }
+
+/* ---------- D2: fases com faixa e objetivos ---------- */
+.jr-step { flex-direction: column; align-items: stretch; gap: 8px; }
+.jr-step-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.jr-step-range { margin: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--gold-700t); overflow-wrap: anywhere; }
+.jr-step-goals { margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.45; color: var(--brown); }
+.jr-step-goals li { overflow-wrap: anywhere; }
+.jr-step.is-current .jr-step-range { color: var(--gold-500); }
+.jr-step.is-current .jr-step-goals { color: var(--offwhite); }
+.jr-steps--goals .jr-step { justify-content: flex-start; }
+.jr-current-goals { margin-top: 8px; }
+.jr-current-goals-cap { margin: 0 0 4px; font-size: var(--fs-eyebrow); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-700t); }
+.jr-current-goals ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.jr-current-goals li { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-small); color: var(--brown); overflow-wrap: anywhere; }
+.jr-current-goals li svg { flex: none; margin-top: 3px; color: var(--success); }
+.jr-suggest { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: var(--fs-small); line-height: 1.5; color: var(--green-900); overflow-wrap: anywhere; }
+.jr-suggest svg { flex: none; margin-top: 2px; color: var(--gold-text); }
+.jr-suggest--box { margin: 0 0 var(--space-3); padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--gold-edge); background: var(--gold-100); }
+.jr-guide { margin-bottom: var(--space-4); }
+.jr-guide-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.jr-guide-item { padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--paper-2); min-width: 0; }
+.jr-guide-item.is-current { border-color: var(--green-900); }
+.jr-guide-item.is-suggested { border-color: var(--gold-500); box-shadow: 0 0 0 1px var(--gold-500) inset; }
+.jr-guide-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; font-weight: 700; color: var(--green-900); }
+.jr-guide-range { margin: 4px 0 0; font-size: var(--fs-caption); font-weight: 700; color: var(--gold-700t); }
+.jr-guide-goals { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--brown); overflow-wrap: anywhere; }
+.dash-phase-range { color: var(--ink-muted); }
+.dash-phase-goal { display: block; margin-top: 2px; font-size: var(--fs-caption); color: var(--ink-muted); overflow-wrap: anywhere; }
+
+/* ---------- D5: check-in personalizado ---------- */
+.adj-required { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: var(--r-badge, 6px); background: var(--wine-100); color: var(--wine); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; }
+.adj-requires-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 var(--space-3); padding: 10px 12px; border-radius: var(--r-md); background: var(--paper-2); border: 1px solid var(--line); font-size: var(--fs-small); line-height: 1.5; color: var(--brown); overflow-wrap: anywhere; }
+.adj-requires-note svg { flex: none; margin-top: 2px; color: var(--green-900); }
+
+/* ---------- D3: evidência das ações (aluna) ---------- */
+.adj-rule { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-muted); }
+.adj-rule svg { flex: none; margin-top: 2px; }
+.chal-action.has-ev { flex-wrap: wrap; padding-bottom: 12px; }
+.chal-check.is-wait { border-style: dashed; color: var(--gold-text); }
+.adj-ev { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-left: 36px; }
+.adj-ev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.adj-status { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.adj-status--pending { background: var(--gold-100); color: var(--gold-700t); }
+.adj-status--validated { background: var(--green-100); color: var(--success-ink); }
+.adj-status--rejected { background: var(--wine-100); color: var(--wine); }
+.adj-ev-when { margin: 0; font-size: var(--fs-caption); color: var(--ink-muted); }
+.adj-ev-note { margin: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-muted); }
+.adj-ev-feedback { margin: 0; }
+.adj-ev-sent summary { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--fs-small); font-weight: 700; color: var(--green-900); cursor: pointer; text-decoration: underline; text-decoration-color: var(--gold-500); text-underline-offset: 3px; }
+.adj-ev-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; min-width: 0; }
+.adj-ev-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.adj-fieldset { margin: 0 0 var(--space-4); padding: 0; border: 0; min-width: 0; }
+.adj-fieldset > legend { padding: 0; margin-bottom: 6px; }
+.adj-files { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.adj-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); min-width: 0; }
+.adj-file.is-new { border-style: dashed; border-color: var(--green-500); }
+.adj-file.is-removed { background: var(--paper-2); }
+.adj-file.is-removed .adj-file-name { text-decoration: line-through; color: var(--ink-muted); }
+.adj-file-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--paper-2); color: var(--green-900); }
+.adj-file-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.adj-file-name { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.adj-file-meta { font-size: var(--fs-caption); color: var(--ink-muted); }
+.adj-files-empty { margin: 0 0 8px; }
+
+/* ---------- D3: Validações (mentora) ---------- */
+.adj-xp { font-size: 12px; font-weight: 700; color: var(--gold-text); white-space: nowrap; }
+
+/* ---------- editor de desafio: validação e check-in ---------- */
+.adj-editor-section { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line-soft); }
+.adj-check-group { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.adj-check { min-height: 36px; }
+
+/* ---------- D4: seletor de ícone das conquistas ---------- */
+.adj-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.adj-icon-opt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 76px; padding: 10px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); color: var(--green-900); cursor: pointer; text-align: center; }
+.adj-icon-opt:hover { background: var(--paper-2); }
+.adj-icon-radio { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.adj-icon-opt:has(.adj-icon-radio:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.adj-icon-opt:has(.adj-icon-radio:checked) { border-color: var(--green-900); box-shadow: 0 0 0 1px var(--green-900) inset; background: var(--green-100); }
+.adj-icon-opt:has(.adj-icon-radio:checked) .adj-icon-name { font-weight: 700; color: var(--green-900); }
+.adj-icon-check { position: absolute; top: 4px; right: 4px; display: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--green-900); color: var(--gold-500); }
+.adj-icon-opt:has(.adj-icon-radio:checked) .adj-icon-check { display: grid; }
+.adj-icon-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--paper-2); }
+.adj-icon-name { font-size: 11.5px; line-height: 1.25; color: var(--brown); overflow-wrap: anywhere; }
+#ach-icon-category { display: contents; }
+
+@media (max-width: 768px) {
+  .adj-ev { padding-left: 0; }
+  .adj-ev-actions .btn, .adj-file .btn, .adj-ev-sent summary, .as-link { min-height: var(--target-min); }
+  .adj-ev-actions .btn { flex: 1; }
+  .adj-check { min-height: var(--target-min); }
+  .jr-guide-list { grid-template-columns: minmax(0, 1fr); }
+  .adj-icon-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .adj-icon-opt { min-height: 80px; }
+}
+
+@media (max-width: 480px) {
+  .adj-file { flex-wrap: wrap; }
+  .adj-file-text { flex-basis: calc(100% - 40px); }
+  .adj-icon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

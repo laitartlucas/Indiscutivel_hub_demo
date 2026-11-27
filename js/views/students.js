@@ -21,7 +21,7 @@ import { buildQuery, hashParam, pageInfo, parseSort } from '../lib/query.js';
 import { STATUS_LABELS, statusTone } from '../lib/students.js';
 import { PHASE_FILTER_OPTIONS, isPhase, phaseLabel, phaseNumber } from '../lib/journey.js';
 import { ACTIVE_BANDS, formatCount, updatedAgo, updatedOn } from '../../shared/active-students.js';
-import { deltaBadge } from '../ui/active-students.js';
+import { monthGainBadge } from '../ui/active-students.js';
 import { icon } from '../ih-icons.js';
 import { applySizes } from '../lib/widths.js';
 import { renderShell } from '../shell.js';
@@ -84,8 +84,9 @@ const rowMenu = (student) =>
 
 /** Alunas ativas informadas pela própria aluna: valor, variação do mês e há quantos dias foi atualizado ("—" quando não informou). */
 function activeCell(active) {
-  if (!active || !Number.isInteger(active.count)) return html`<span class="mp-muted"><span aria-hidden="true">—</span><span class="sr-only">Ainda não informou</span></span>`;
-  return html`<span class="as-cell"><span class="as-cell-top"><strong class="as-cell-num">${formatCount(active.count)}</strong>${deltaBadge(active.deltaMonth)}</span><span${attrs({ class: 'as-cell-when', title: updatedOn(active.updatedAt) })}><span class="sr-only">Atualizado </span>${updatedAgo(active.updatedAt).replace(/^Atualizado /, "")}</span></span>`;
+  if (!active || !Number.isInteger(active.count)) return html`<span class="mp-muted"><span aria-hidden="true">—</span><span class="sr-only">Sem dados</span></span>`;
+  // Calculado dos clientes da aluna (ajustes de 26/11): a variação é quantas viraram clientes desde o dia 1º.
+  return html`<span class="as-cell"><span class="as-cell-top"><strong class="as-cell-num">${formatCount(active.count)}</strong>${monthGainBadge(active.deltaMonth)}</span><span${attrs({ class: 'as-cell-when', title: updatedOn(active.updatedAt) })}><span class="sr-only">Atualizado </span>${updatedAgo(active.updatedAt).replace(/^Atualizado /, "")}</span></span>`;
 }
 
 const COLUMNS = [

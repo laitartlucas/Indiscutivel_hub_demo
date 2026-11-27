@@ -1,25 +1,13 @@
-import { describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
 import { icon } from '../ih-icons.js';
-import {
-  ACTIVE_MAX,
-  chartSummary,
-  deltaSpoken,
-  deltaText,
-  formatCount,
-  lastMonths,
-  PRIVACY_NOTE,
-  parseCount,
-  updatedAgo,
-  updatedOn,
-} from '../../shared/active-students.js';
-import { alert, button, emptyState, field, skeleton } from './components.js';
-import { openFormDialog } from './form-dialog.js';
-import { toast } from './toast.js';
+import { chartSummary, deltaSpoken, deltaText, formatCount, lastMonths, PRIVACY_NOTE, updatedAgo } from '../../shared/active-students.js';
+import { AUTOMATIC_NOTE, AUTOMATIC_TITLE, CLIENTS_HREF, activeErrorMessage, monthGainSpoken, monthGainText, monthGainTone } from '../lib/active-clients.js';
+import { alert, button, skeleton } from './components.js';
 
-// "Alunas ativas": número que a aluna informa sobre as alunas DELA. Peças compartilhadas entre o Painel da aluna (cartão e diálogo),
-// a lista da mentora (célula) e o Perfil (mini-gráfico). A mentora só vê o número; nunca clientes nem valores.
+// "Alunas ativas (clientes)": desde os ajustes de 26/11 o número é calculado dos clientes da aluna (não é mais digitado).
+// Peças compartilhadas entre o Painel da aluna (cartão), a lista da mentora (célula) e o Perfil (mini-gráfico, quando há
+// histórico). A mentora só vê o número; nunca clientes nem valores.
 
 /** Variação do mês: ▲/▼/= com o texto falado para leitor de tela. Vazio quando não há mês anterior. */
 export function deltaBadge(delta) {
@@ -51,76 +39,51 @@ export function activeChart(series, { width = 264, height = 96 } = {}) {
 
 // ---------------------------------------------------------------- cartão da aluna
 
+/** Clientes novas desde o dia 1º (Brasília): "+3 este mês", com o texto falado para leitor de tela. Vazio sem número. */
+export function monthGainBadge(delta) {
+  const text = monthGainText(delta);
+  if (!text) return '';
+  return html`<span${attrs({ class: `as-delta is-${monthGainTone(delta)}`, title: monthGainSpoken(delta) })}><span aria-hidden="true">${text}</span><span class="sr-only">${monthGainSpoken(delta)}</span></span>`;
+}
+
 function numberBlock(data, now) {
-  return html`<p class="as-value"><span class="as-number">${formatCount(data.count)}</span>${deltaBadge(data.deltaMonth)}</p>
-    <p class="as-meta"><span>${updatedOn(data.updatedAt)}</span><span class="as-sep" aria-hidden="true">·</span><span>${updatedAgo(data.updatedAt, now).replace(/^Atualizado /, "")}</span>${Number.isInteger(data.deltaMonth) ? html`<span class="as-sep" aria-hidden="true">·</span><span>vs. mês anterior</span>` : ''}</p>`;
+  const when = data.updatedAt ? updatedAgo(data.updatedAt, now).replace(/^Atualizado /, '') : '';
+  return html`<p class="as-value"><span class="as-number">${formatCount(Number.isInteger(data.count) ? data.count : 0)}</span>${monthGainBadge(data.deltaMonth)}</p>
+    <p class="as-meta"><span class="as-auto">${icon('refresh', { size: 13, stroke: 2 })}<span>Automático</span></span>${when ? html`<span class="as-sep" aria-hidden="true">·</span><span>Atualizado ${when}</span>` : ''}</p>`;
 }
 
 function privacyNote() {
   return html`<p class="as-privacy">${icon('lock', { size: 14, stroke: 2 })}<span>${PRIVACY_NOTE}</span></p>`;
 }
 
+const head = (extra = '') => html`<div class="dash-card-head"><h2 id="as-title">${AUTOMATIC_TITLE}</h2>${extra}</div>`;
+
 function cardBody(state, now) {
   if (state.status === 'unavailable') return html``;
-  if (state.status === 'loading') return html`<div class="dash-card-head"><h2 id="as-title">Minhas alunas ativas</h2></div>${skeleton(3)}`;
+  if (state.status === 'loading') return html`${head()}${skeleton(3)}`;
   if (state.status === 'error') {
-    return html`<div class="dash-card-head"><h2 id="as-title">Minhas alunas ativas</h2></div><div class="stack">${alert({ tone: 'danger', message: state.message })}<div class="row">${button({ label: 'Tentar de novo', variant: 'ghost', extra: { 'data-action': 'retry' } })}</div></div>`;
+    return html`${head()}<div class="stack">${alert({ tone: 'danger', message: state.message })}<div class="row">${button({ label: 'Tentar de novo', variant: 'ghost', extra: { 'data-action': 'retry' } })}</div></div>`;
   }
-  const data = state.data;
-  if (!Number.isInteger(data.count)) {
-    return html`<div class="dash-card-head"><h2 id="as-title">Minhas alunas ativas</h2></div>
-      ${emptyState({ iconName: 'alunas', title: 'Informe quantas alunas ativas você tem hoje', message: PRIVACY_NOTE, action: button({ label: 'Informar agora', id: 'as-update', extra: { 'data-action': 'update' } }) })}`;
-  }
-  return html`<div class="dash-card-head"><h2 id="as-title">Minhas alunas ativas</h2>${button({ label: 'Atualizar', variant: 'ghost', small: true, id: 'as-update', extra: { 'data-action': 'update', 'aria-label': 'Atualizar o número de alunas ativas' } })}</div>
+  const data = state.data ?? {};
+  const history = Array.isArray(data.history) && data.history.some((p) => Number.isInteger(p?.count)) ? data.history : null;
+  return html`${head(html`<a class="as-link" href="${CLIENTS_HREF}">Ver clientes${icon('arrowRight', { size: 14 })}</a>`)}
     ${numberBlock(data, now)}
-    <div class="as-chart-wrap">${activeChart(lastMonths(data.history, now.toISOString()))}</div>
+    <p class="as-explain">${AUTOMATIC_NOTE}</p>
+    ${history ? html`<div class="as-chart-wrap">${activeChart(lastMonths(history, now.toISOString()))}</div>` : ''}
     ${privacyNote()}`;
 }
 
-/** Diálogo "Atualizar": campo numérico com validação por campo (também vinda do servidor) e o aviso de privacidade. */
-export async function openActiveDialog({ api, current }) {
-  let saved = null;
-  const ok = await openFormDialog({
-    title: 'Atualizar minhas alunas ativas',
-    description: PRIVACY_NOTE,
-    submitLabel: 'Salvar número',
-    busyLabel: 'Salvando…',
-    body: field({
-      id: 'active-count',
-      name: 'count',
-      label: 'Quantas alunas ativas você tem hoje?',
-      type: 'text',
-      inputmode: 'numeric',
-      value: Number.isInteger(current) ? String(current) : '',
-      required: true,
-      autocomplete: 'off',
-      maxlength: 7,
-      hint: `Número inteiro, de 0 a ${ACTIVE_MAX.toLocaleString('pt-BR')}.`,
-    }),
-    validators: { count: (value) => {
-      const parsed = parseCount(value);
-      return parsed.ok ? null : parsed.message;
-    } },
-    onSubmit: async (values) => {
-      const parsed = parseCount(values.count);
-      saved = await api.put('/api/v1/account/active-students', { count: parsed.ok ? parsed.value : values.count });
-    },
-  });
-  return ok ? saved : null;
-}
-
 /**
- * Cartão "Minhas alunas ativas" do Painel da aluna. Carrega sozinho (falha só este cartão), tenta de novo e atualiza no lugar.
- * Devolve `dispose`.
+ * Cartão "Alunas ativas (clientes)" do Painel da aluna: só leitura, calculado pelo servidor a partir dos clientes dela.
+ * Carrega sozinho (falha só este cartão) e tenta de novo. Devolve `dispose`.
  */
 export function mountActiveCard({ host, api, now = () => new Date() }) {
   let disposed = false;
   let state = { status: 'loading' };
   let seq = 0;
 
-  function paint({ focusUpdate = false } = {}) {
+  function paint() {
     mount(host, cardBody(state, now()));
-    if (focusUpdate) host.querySelector('[data-action="update"]')?.focus();
   }
 
   async function load() {
@@ -134,26 +97,14 @@ export function mountActiveCard({ host, api, now = () => new Date() }) {
     } catch (error) {
       if (disposed || mine !== seq) return;
       // 404: servidor ainda sem a rota (versão antiga): o cartão simplesmente não aparece, sem alerta de erro.
-      state = error?.status === 404 ? { status: 'unavailable' } : { status: 'error', message: describeError(error) };
+      state = error?.status === 404 ? { status: 'unavailable' } : { status: 'error', message: activeErrorMessage(error) };
     }
     host.hidden = state.status === 'unavailable';
     paint();
   }
 
-  async function update() {
-    const saved = await openActiveDialog({ api, current: state.data?.count });
-    if (disposed) return;
-    if (saved) {
-      state = { status: 'ready', data: saved };
-      toast('Número de alunas ativas atualizado.', { tone: 'success' });
-    }
-    paint({ focusUpdate: true });
-  }
-
   host.addEventListener('click', (event) => {
-    const action = event.target.closest('[data-action]')?.dataset.action;
-    if (action === 'retry') load();
-    else if (action === 'update') update();
+    if (event.target.closest('[data-action]')?.dataset.action === 'retry') load();
   });
   load();
   return () => {

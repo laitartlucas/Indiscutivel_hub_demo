@@ -8,6 +8,7 @@ import { attachForm } from '../ui/form.js';
 import { lockScroll, unlockScroll } from '../ui/scroll-lock.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
+import { CHECKIN_PROMPT_MAX, CHECKIN_REQUIREMENTS, DEFAULT_CHECKIN_PROMPT, checkinPromptError, normalizeRequires } from '../lib/journey.js';
 
 /**
  * Editor de desafio da mentora (kit M-Desafios) em gaveta lateral. Rascunho: edita tudo e tem "Salvar rascunho" e
@@ -72,6 +73,34 @@ function actionRow(n, action) {
   </li>`;
 }
 
+/**
+ * Ajustes de 26/11: "Pontos só depois da validação da equipe" (ligado por padrão nos desafios novos) e o check-in
+ * personalizado (pergunta e o que é obrigatório ao marcar "Cumpri o dia"). Valem também para desafios já publicados.
+ */
+function settingsSection(uid, current) {
+  const requiresValidation = current ? current.requiresValidation === true : true;
+  const requires = new Set(normalizeRequires(current?.checkinRequires));
+  return html`<div class="adj-editor-section">
+    <h3 class="mg-section-title">Validação e check-in</h3>
+    <div class="field field-check">
+      <label class="check-row" for="${uid}-validation">
+        <input${attrs({ type: 'checkbox', id: `${uid}-validation`, name: 'requiresValidation', class: 'check-input', checked: requiresValidation, 'aria-describedby': `${uid}-validation-hint ${uid}-validation-error` })}>
+        <span><strong>Pontos só depois da validação da equipe</strong></span>
+      </label>
+      <p class="field-hint" id="${uid}-validation-hint">Nas ações que a aluna marca, ela envia uma evidência (texto, links ou fotos) e o XP só entra quando alguém da equipe validar em Validações. Desligado, a ação conta na hora e a evidência é opcional.</p>
+      <p class="field-error" id="${uid}-validation-error" role="alert"></p>
+    </div>
+    ${field({ id: `${uid}-prompt`, label: 'Pergunta do check-in', name: 'checkinPrompt', maxlength: CHECKIN_PROMPT_MAX, value: current?.checkinPrompt ?? '', hint: `Opcional, até ${CHECKIN_PROMPT_MAX} caracteres. Ex.: "Quantas conversas você abriu hoje?". Sem pergunta, a aluna vê "${DEFAULT_CHECKIN_PROMPT}".`, extra: { placeholder: DEFAULT_CHECKIN_PROMPT } })}
+    <fieldset class="field adj-fieldset" aria-describedby="${uid}-requires-hint ${uid}-requires-error">
+      <legend class="field-label">Obrigatório no check-in</legend>
+      <div class="adj-check-group">${CHECKIN_REQUIREMENTS.map((r) => html`<label class="check-row adj-check" for="${uid}-req-${r.id}"><input${attrs({ type: 'checkbox', id: `${uid}-req-${r.id}`, class: 'check-input', 'data-require': r.id, checked: requires.has(r.id) })}><span>${r.label}</span></label>`)}</div>
+      <input type="hidden" name="checkinRequires" value="">
+      <p class="field-hint" id="${uid}-requires-hint">O que a aluna precisa incluir para marcar "Cumpri o dia". Nada marcado: tudo opcional, como antes.</p>
+      <p class="field-error" id="${uid}-requires-error" role="alert"></p>
+    </fieldset>
+  </div>`;
+}
+
 function readOnlySummary(c) {
   const classes = c.classNames.length ? c.classNames.join(', ') : 'Todas as turmas';
   return html`<dl class="mg-readonly">
@@ -105,6 +134,7 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
     const body = locked
       ? html`${field({ id: `${uid}-name`, label: 'Nome', name: 'title', required: true, maxlength: 80, value: current.title })}
           ${textarea({ id: `${uid}-desc`, name: 'description', label: 'Descrição', value: current.description, rows: 3, maxlength: 500 })}
+          ${settingsSection(uid, current)}
           ${readOnlySummary(current)}`
       : html`${field({ id: `${uid}-name`, label: 'Nome', name: 'title', required: true, maxlength: 80, value: current?.title ?? '' })}
           ${textarea({ id: `${uid}-desc`, name: 'description', label: 'Descrição', value: current?.description ?? '', rows: 3, maxlength: 500, hint: 'Opcional. A aluna lê isto no desafio.' })}
@@ -127,7 +157,8 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
             <p class="field-error" id="${uid}-actions-error" role="alert"></p>
             <ol class="mg-action-list" aria-labelledby="${uid}-actions-title" data-actions></ol>
             <button type="button" class="mg-add" data-add>${icon('plus', { size: 14, stroke: 2 })}Adicionar ação</button>
-          </div>`;
+          </div>
+          ${settingsSection(uid, current)}`;
 
     const footer = locked
       ? html`<div class="dialog-actions dialog-actions-spread">
@@ -272,6 +303,16 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
       return rest;
     }
 
+    /** Validação e check-in (os mesmos campos no rascunho e no publicado). */
+    function settings() {
+      const prompt = (form.elements.namedItem('checkinPrompt')?.value ?? '').trim();
+      return {
+        requiresValidation: dialog.querySelector(`#${uid}-validation`)?.checked === true,
+        checkinPrompt: prompt || null,
+        checkinRequires: [...dialog.querySelectorAll('[data-require]')].filter((box) => box.checked).map((box) => box.dataset.require),
+      };
+    }
+
     function payload() {
       const values = formApi.values();
       const selected = [...dialog.querySelectorAll('[data-class][aria-pressed="true"]')].map((chip) => chip.dataset.class);
@@ -285,6 +326,7 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
         achievementId: values.achievementId || null,
         classNames: selected,
         actions,
+        ...settings(),
       };
     }
 
@@ -301,8 +343,8 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
       clearActionErrors();
       const { problems } = locked ? { problems: [] } : collectActions();
       let invalid = false;
-      for (const name of locked ? ['title', 'description'] : ['title', 'description', 'durationDays', 'startsOn', 'rewardXp']) {
-        const validate = { title: titleError, description: descriptionError, durationDays: durationError, startsOn: startError, rewardXp: rewardError }[name];
+      for (const name of locked ? ['title', 'description', 'checkinPrompt'] : ['title', 'description', 'durationDays', 'startsOn', 'rewardXp', 'checkinPrompt']) {
+        const validate = { title: titleError, description: descriptionError, durationDays: durationError, startsOn: startError, rewardXp: rewardError, checkinPrompt: checkinPromptError }[name];
         const message = validate(formApi.values()[name] ?? '');
         formApi.setError(name, message);
         if (message) invalid = true;
@@ -317,7 +359,7 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
       try {
         let saved;
         if (locked) {
-          saved = await api.patch(`/api/v1/mentora/challenges/${current.id}`, { title: formApi.values().title.trim(), description: formApi.values().description.trim(), version: current.version });
+          saved = await api.patch(`/api/v1/mentora/challenges/${current.id}`, { title: formApi.values().title.trim(), description: formApi.values().description.trim(), ...settings(), version: current.version });
         } else if (current) {
           saved = await api.patch(`/api/v1/mentora/challenges/${current.id}`, { ...payload(), version: current.version });
         } else {

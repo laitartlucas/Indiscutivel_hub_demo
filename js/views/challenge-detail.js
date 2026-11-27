@@ -10,6 +10,9 @@ import { alert, button, emptyState, skeleton } from '../ui/components.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
 import { mountChallengeCheckins } from './challenge-checkins.js';
+import { actionEvidenceBlock, evidenceFiles, openEvidenceDialog } from './action-evidence.js';
+import { openPhotoViewer } from './journey-ui.js';
+import { submissionStatus, validationRuleText } from '../lib/submissions.js';
 
 /**
  * Detalhe do desafio (aluna): ações, participar/sair e marcar as ações manuais. As automáticas se calculam sozinhas.
@@ -65,15 +68,22 @@ function heroCard(c) {
 }
 
 function actionItem(c, a, busy) {
-  const editable = c.enrolled && !c.completedAt && c.phase === 'active' && !a.automatic;
+  // Com "Pontos só depois da validação da equipe" (ajustes de 26/11), a ação manual não tem caixa: a aluna envia a
+  // evidência e a equipe valida. Sem validação, a caixa continua e a evidência é opcional.
+  const validated = Boolean(c.requiresValidation) && !a.automatic;
+  const editable = c.enrolled && !c.completedAt && c.phase === 'active' && !a.automatic && !validated;
   const progress = a.automatic && a.current !== null ? `${Math.min(a.current, a.target)} / ${a.target}` : null;
-  const inner = a.automatic
-    ? html`<span${attrs({ class: `chal-check${a.done ? ' is-on' : ''}`, 'aria-hidden': 'true' })}>${a.done ? icon('check', { size: 12, stroke: 3 }) : ''}</span>`
+  const status = submissionStatus(a.submission);
+  const readOnly = a.automatic || validated;
+  const inner = readOnly
+    ? html`<span${attrs({ class: `chal-check${a.done ? ' is-on' : ''}${!a.done && status === 'pending' ? ' is-wait' : ''}`, 'aria-hidden': 'true' })}>${a.done ? icon('check', { size: 12, stroke: 3 }) : !a.done && status === 'pending' ? icon('clock', { size: 12, stroke: 2.4 }) : ''}</span>`
     : html`<input${attrs({ type: 'checkbox', class: 'chal-checkbox', id: `act-${a.id}`, 'data-action-id': a.id, checked: a.done, disabled: !editable || busy, 'aria-describedby': a.hint ? `act-${a.id}-hint` : false })}>`;
   const body = html`<span class="chal-action-text"><span class="chal-action-title">${a.title}</span>${a.hint ? html`<span class="chal-action-hint" id="act-${a.id}-hint">${a.hint}${progress ? html` · <strong>${progress}</strong>` : ''}</span>` : ''}</span>`;
-  return html`<li${attrs({ class: `chal-action${a.done ? ' is-done' : ''}` })}>${a.automatic
-    ? html`<span class="chal-action-label">${inner}${body}<span class="sr-only">${a.done ? 'Feita' : 'Pendente'}</span></span>`
-    : html`<label class="chal-action-label" for="act-${a.id}">${inner}${body}</label>`}${a.xp > 0 ? html`<span class="chal-action-xp">${xpText(a.xp)}</span>` : ''}</li>`;
+  const evidence = actionEvidenceBlock(c, a);
+  const spoken = a.done ? 'Feita' : status === 'pending' ? 'Aguardando validação' : status === 'rejected' ? 'Devolvida' : 'Pendente';
+  return html`<li${attrs({ class: `chal-action${a.done ? ' is-done' : ''}${evidence ? ' has-ev' : ''}` })}>${readOnly
+    ? html`<span class="chal-action-label">${inner}${body}<span class="sr-only">${spoken}</span></span>`
+    : html`<label class="chal-action-label" for="act-${a.id}">${inner}${body}</label>`}${a.xp > 0 ? html`<span class="chal-action-xp">${xpText(a.xp)}</span>` : ''}${evidence}</li>`;
 }
 
 export function renderChallengeDetail({ root, session, api, navigate, params }) {
@@ -90,10 +100,14 @@ export function renderChallengeDetail({ root, session, api, navigate, params }) 
     active: 'challenges',
     heading: 'Desafio',
     eyebrow: html`Crescimento · <a class="back-link" href="#/desafios">← Desafios</a>`,
-    content: html`<div class="growth"><div class="growth" id="chal-detail" aria-busy="true">${skeleton(4)}</div><div id="chal-checkins"></div></div>`,
+    content: html`<div class="growth"><div class="growth" id="chal-detail" aria-busy="true">${skeleton(4)}</div><p class="sr-only" id="chal-live" role="status" aria-live="polite"></p><div id="chal-checkins"></div></div>`,
   });
   const body = root.querySelector('#chal-detail');
   const checkinsHost = root.querySelector('#chal-checkins');
+  const live = root.querySelector('#chal-live');
+  const liveSay = (text) => {
+    if (live) live.textContent = text;
+  };
   let checkins = null; // { key, dispose }
 
   /** Monta (ou refaz) os Check-ins quando a inscrição ou a fase do desafio mudam; sem inscrição o bloco explica como começar. */
@@ -114,16 +128,17 @@ export function renderChallengeDetail({ root, session, api, navigate, params }) 
       <section class="growth-card" aria-labelledby="chal-actions-title">
         <div class="growth-card-head"><h2 id="chal-actions-title">Ações do desafio</h2><span class="growth-card-note">${data.actions.length === 0 ? 'Sem ações cadastradas' : pending === 0 ? 'Todas feitas' : `${pending} ${pending === 1 ? 'pendente' : 'pendentes'}`}</span></div>
         ${data.enrolled || data.actions.length === 0 ? '' : html`<p class="muted">Participe do desafio para marcar as ações e ganhar XP.</p>`}
+        ${data.enrolled && data.actions.some((a) => !a.automatic) ? html`<p class="adj-rule">${icon(data.requiresValidation ? 'lock' : 'info', { size: 14, stroke: 2 })}<span>${validationRuleText(data)}</span></p>` : ''}
         ${data.actions.length === 0 ? emptyState({ title: 'Este desafio ainda não tem ações', message: 'Sua mentora está preparando as ações.' }) : html`<ul class="chal-actions">${data.actions.map((a) => actionItem(data, a, busy))}</ul>`}
       </section>`);
     applySizes(body);
     syncCheckins();
   }
 
-  async function load() {
+  async function load({ quiet = false } = {}) {
     const mine = ++gen;
     body.setAttribute('aria-busy', 'true');
-    mount(body, skeleton(4));
+    if (!quiet) mount(body, skeleton(4));
     try {
       const result = await api.get(`/api/v1/challenges/${id}`);
       if (disposed || mine !== gen) return;
@@ -166,6 +181,12 @@ export function renderChallengeDetail({ root, session, api, navigate, params }) 
     if (!target) return;
     const { action } = target.dataset;
     if (action === 'retry') return void load();
+    if (action === 'evidence') return void sendEvidence(target.dataset.actionId);
+    if (action === 'view-photo') {
+      const file = evidenceFiles(data?.actions.flatMap((a) => a.submission?.files ?? [])).find((f) => f.id === target.dataset.file);
+      if (file) openPhotoViewer(file);
+      return;
+    }
     if (action === 'join') {
       await act(() => api.post(`/api/v1/challenges/${id}/join`), { focusSelector: '.chal-checkbox:not(:disabled), [data-action="leave"]' });
       if (!disposed && data?.enrolled) toast('Você entrou no desafio.', { tone: 'success' });
@@ -180,6 +201,28 @@ export function renderChallengeDetail({ root, session, api, navigate, params }) 
       await act(() => api.post(`/api/v1/challenges/${id}/leave`), { focusSelector: '[data-action="join"]' });
     }
   });
+
+  /** "Enviar evidência" de uma ação manual: diálogo próprio; ao salvar, recarrega o desafio (situação, XP e conclusão). */
+  async function sendEvidence(actionId) {
+    const action = data?.actions.find((a) => a.id === actionId);
+    if (!action || busy) return;
+    busy = true;
+    try {
+      const { saved, hadFailure } = await openEvidenceDialog({ api, challenge: data, action, demo: !!document.querySelector('.ih-demo') });
+      if (disposed) return;
+      busy = false;
+      if (saved) {
+        toast(data.requiresValidation ? 'Evidência enviada. A equipe vai validar e você recebe um aviso.' : 'Evidência salva.', { tone: 'success' });
+      }
+      if (saved || hadFailure) {
+        await load({ quiet: true });
+        body.querySelector(`[data-action="evidence"][data-action-id="${CSS.escape(actionId)}"]`)?.focus();
+        if (saved) liveSay(data?.requiresValidation ? 'Evidência enviada: aguardando validação.' : 'Evidência salva.');
+      }
+    } finally {
+      busy = false;
+    }
+  }
 
   body.addEventListener('change', (event) => {
     const box = event.target.closest('.chal-checkbox');

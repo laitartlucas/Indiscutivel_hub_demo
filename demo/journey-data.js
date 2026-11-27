@@ -2,13 +2,61 @@
 // O teste de paridade do servidor (server/test/unit/journey-domain.test.ts) confere que as duas versões dão o mesmo resultado.
 // Datas de dia são 'AAAA-MM-DD' no fuso de Brasília (UTC-3, sem horário de verão: o mesmo dia do XP).
 
-/** As quatro fases da mentoria, em ordem. Sem registro, a aluna está na Fase 01. */
+/**
+ * As quatro fases da mentoria, em ordem, com a faixa de faturamento acumulado autodeclarado (R$; `max` null = sem teto) e os
+ * objetivos do descritivo da cliente (ajustes de 26/11/2026). Sem registro, a aluna está na Fase 01. A troca é sempre manual:
+ * a faixa só orienta a "fase sugerida".
+ */
 export const PHASES = [
-  { phase: 1, label: 'Método Validado' },
-  { phase: 2, label: 'Autoridade' },
-  { phase: 3, label: 'Escala' },
-  { phase: 4, label: 'Gestão' },
+  { phase: 1, label: 'Método Validado', range: { min: 0, max: 30000 }, goals: ['Vender 10 mentorias'] },
+  { phase: 2, label: 'Autoridade', range: { min: 30000, max: 50000 }, goals: ['Produção de conteúdo', 'Mais alunas ativas', 'Comunidade + individual', 'Funis'] },
+  { phase: 3, label: 'Escala', range: { min: 50000, max: 100000 }, goals: ['Primeiras contratações', 'Eventos presenciais'] },
+  { phase: 4, label: 'Gestão', range: { min: 100000, max: null }, goals: ['Contratação de time', 'Escala de vender no automático', 'Eventos presenciais'] },
 ];
+
+/**
+ * Fase sugerida pelo faturamento acumulado autodeclarado (R$, número ou texto decimal): a fase cuja faixa contém o valor
+ * (mínimo incluído, máximo excluído). null quando a aluna ainda não lançou faturamento (ou o valor é inválido).
+ */
+export function suggestedPhase(total) {
+  if (total === null || total === undefined || (typeof total === 'string' && total.trim() === '')) return null;
+  const value = typeof total === 'number' ? total : Number(total);
+  if (!Number.isFinite(value) || value < 0) return null;
+  let found = null;
+  for (const p of PHASES) if (value >= p.range.min) found = p.phase;
+  return found;
+}
+
+/**
+ * Evidência de uma ação MANUAL de desafio (ajuste D3): texto curto, até 3 links e até 3 fotos por envio. Os arquivos seguem as
+ * mesmas regras das evidências de check-in e somam no mesmo espaço da aluna.
+ */
+export const SUBMISSION_LIMITS = { noteChars: 1000, links: 3, files: 3 };
+
+/** O que a mentora pode exigir em cada check-in de um desafio (ajuste D5). */
+export const CHECKIN_REQUIREMENTS = ['text', 'link', 'file'];
+
+/** Até 200 caracteres na pergunta do check-in. */
+export const CHECKIN_PROMPT_CHARS = 200;
+
+/**
+ * O que falta para marcar o dia como cumprido, pela configuração do desafio: campo `body` (texto), `links` (pelo menos um link)
+ * e `files` (pelo menos uma foto ou comprovante), nesta ordem. Lista vazia = pode marcar.
+ */
+export function checkinMissing(requires, checkin) {
+  const need = new Set(requires ?? []);
+  const out = [];
+  if (need.has('text') && !(typeof checkin.body === 'string' && checkin.body.trim() !== '')) {
+    out.push({ field: 'body', message: 'Escreva o texto do check-in para marcar o dia como cumprido.' });
+  }
+  if (need.has('link') && !(checkin.links && checkin.links.length > 0)) {
+    out.push({ field: 'links', message: 'Adicione pelo menos um link para marcar o dia como cumprido.' });
+  }
+  if (need.has('file') && !(checkin.files > 0)) {
+    out.push({ field: 'files', message: 'Anexe pelo menos uma foto ou comprovante para marcar o dia como cumprido.' });
+  }
+  return out;
+}
 
 /** Limites dos check-ins e das evidências (os mesmos do servidor; a demo tem limites próprios de arquivo em mock-journey.js). */
 export const CHECKIN_LIMITS = {

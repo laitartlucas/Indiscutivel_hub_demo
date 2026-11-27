@@ -1,8 +1,9 @@
 import { describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
-import { CATEGORY_FILTERS, categoryIcon, countsText, filterAchievements, instantDayMonth, instantDayMonthYear, progressLabel, sortAchievements, xpText } from '../lib/growth.js';
+import { CATEGORY_FILTERS, countsText, filterAchievements, instantDayMonth, instantDayMonthYear, progressLabel, sortAchievements, xpText } from '../lib/growth.js';
 import { applySizes } from '../lib/widths.js';
+import { achievementGlyph } from '../lib/achievement-icons.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
@@ -17,7 +18,7 @@ function retryBlock(error) {
 function heroCard(recent) {
   return html`<section class="unlock-card" aria-labelledby="ach-recent-title">
     <svg class="unlock-arcs" width="480" height="200" viewBox="0 0 480 200" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor"><circle cx="300" cy="100" r="60" stroke-opacity="0.25"></circle><circle cx="300" cy="100" r="110" stroke-opacity="0.12"></circle><circle cx="300" cy="100" r="170" stroke-opacity="0.06"></circle></g></svg>
-    <span class="unlock-halo" aria-hidden="true">${icon(categoryIcon(recent.category), { size: 36, stroke: 1.3 })}</span>
+    <span class="unlock-halo" aria-hidden="true">${icon(achievementGlyph(recent), { size: 36, stroke: 1.3 })}</span>
     <div class="unlock-text">
       <p class="unlock-eyebrow">Desbloqueada recentemente${recent.unlockedAt ? ` · ${instantDayMonth(recent.unlockedAt).toUpperCase()}` : ''}</p>
       <h2 id="ach-recent-title" class="unlock-title">${recent.title}</h2>
@@ -30,7 +31,7 @@ function cardHtml(a) {
   const label = progressLabel(a.progress);
   const status = a.unlocked ? 'Desbloqueada' : 'Bloqueada';
   return html`<li${attrs({ class: `ach-card ${a.unlocked ? 'is-unlocked' : 'is-locked'}`, 'data-ach': a.id })}>
-    <span class="ach-medal" aria-hidden="true">${icon(categoryIcon(a.category), { size: 24, stroke: 1.4 })}</span>
+    <span class="ach-medal" aria-hidden="true">${icon(achievementGlyph(a), { size: 24, stroke: 1.4 })}</span>
     <h3 class="ach-title">${a.title}<span class="sr-only"> (${status})</span></h3>
     <p class="ach-desc">${a.description || a.criteria}</p>
     ${a.unlocked

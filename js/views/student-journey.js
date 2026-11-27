@@ -51,7 +51,7 @@ export function mountStudentJourney({ host, api, student, can }) {
     if (busy || !journey) return;
     busy = true;
     try {
-      const { saved, hadFailure, journey: updated } = await openPhaseDialog({ api, studentId: student.id, studentName: student.name, current: journey.current?.phase ?? 1 });
+      const { saved, hadFailure, journey: updated } = await openPhaseDialog({ api, studentId: student.id, studentName: student.name, current: journey.current?.phase ?? 1, journey });
       if (disposed) return;
       if (saved) {
         if (updated?.current) journey = { ...journey, ...updated };

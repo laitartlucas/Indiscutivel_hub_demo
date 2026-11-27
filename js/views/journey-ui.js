@@ -13,10 +13,14 @@ import {
   linkText,
   phaseLabel,
   phaseNoteError,
+  phaseDetails,
   phaseNumber,
+  phaseRangeText,
   phaseSteps,
   phaseTitle,
   safeExternalUrl,
+  suggestedPhaseOf,
+  suggestionText,
 } from '../lib/journey.js';
 import { icon } from '../ih-icons.js';
 import { badge } from '../ui/components.js';
@@ -31,13 +35,25 @@ const uid = (prefix) => `${prefix}-${++counter}`;
 
 // ---------------------------------------------------------------- Jornada
 
-function stepper(current) {
-  return html`<ol class="jr-steps" aria-label="Fases da mentoria">${phaseSteps(current).map(
-    (s) => html`<li${attrs({ class: `jr-step is-${s.state}`, 'aria-current': s.state === 'current' ? 'step' : false })}>
-      <span class="jr-step-dot" aria-hidden="true">${s.state === 'done' ? icon('check', { size: 14, stroke: 2.5 }) : phaseNumber(s.phase)}</span>
-      <span class="jr-step-text"><span class="jr-step-cap">Fase ${phaseNumber(s.phase)}</span><span class="jr-step-label">${s.label}</span>${s.state === 'current' ? html`<span class="sr-only"> (fase atual)</span>` : s.state === 'done' ? html`<span class="sr-only"> (concluída)</span>` : ''}</span>
-    </li>`,
-  )}</ol>`;
+function stepper(current, details, { goals = false } = {}) {
+  return html`<ol${attrs({ class: `jr-steps${goals ? ' jr-steps--goals' : ''}`, 'aria-label': 'Fases da mentoria' })}>${phaseSteps(current).map((s) => {
+    const info = details.find((d) => d.phase === s.phase);
+    const range = phaseRangeText(info?.range);
+    return html`<li${attrs({ class: `jr-step is-${s.state}`, 'aria-current': s.state === 'current' ? 'step' : false })}>
+      <div class="jr-step-top">
+        <span class="jr-step-dot" aria-hidden="true">${s.state === 'done' ? icon('check', { size: 14, stroke: 2.5 }) : phaseNumber(s.phase)}</span>
+        <span class="jr-step-text"><span class="jr-step-cap">Fase ${phaseNumber(s.phase)}</span><span class="jr-step-label">${info?.label ?? s.label}</span>${s.state === 'current' ? html`<span class="sr-only"> (fase atual)</span>` : s.state === 'done' ? html`<span class="sr-only"> (concluída)</span>` : ''}</span>
+      </div>
+      ${range ? html`<p class="jr-step-range"><span class="sr-only">Faixa de faturamento: </span>${range}</p>` : ''}
+      ${goals && info?.goals?.length ? html`<ul class="jr-step-goals" aria-label="Objetivos da Fase ${phaseNumber(s.phase)}">${info.goals.map((g) => html`<li>${g}</li>`)}</ul>` : ''}
+    </li>`;
+  })}</ol>`;
+}
+
+/** Objetivos da fase atual (lista curta), usados no perfil da aluna (mentora). */
+function currentGoals(info) {
+  if (!info?.goals?.length) return '';
+  return html`<div class="jr-current-goals"><p class="jr-current-goals-cap">Objetivos desta fase</p><ul>${info.goals.map((g) => html`<li>${icon('check', { size: 13, stroke: 2.2 })}<span>${g}</span></li>`)}</ul></div>`;
 }
 
 function timelineItem(p, index) {
@@ -58,14 +74,23 @@ function timelineItem(p, index) {
 export function journeyCard(journey, { title = 'Minha jornada', headingId = uid('jr-title'), action = '', audience = 'student' } = {}) {
   const current = journey?.current ?? { phase: 1, label: phaseLabel(1), since: null, note: null };
   const history = Array.isArray(journey?.history) ? journey.history : [];
+  // Faixa de faturamento e objetivos de cada fase (ajustes de 26/11): a aluna vê todas com os objetivos; a mentora vê as
+  // faixas e os objetivos da fase atual, mais a fase sugerida pelo faturamento quando o servidor manda (revenue.view).
+  const details = phaseDetails(journey?.phases);
+  const currentInfo = details.find((d) => d.phase === current.phase);
+  const suggested = audience === 'mentora' ? suggestedPhaseOf(journey) : null;
+  const range = phaseRangeText(currentInfo?.range);
   return html`<section class="growth-card jr-card" aria-labelledby="${headingId}">
     <div class="growth-card-head"><h2 id="${headingId}">${title}</h2>${action || html`<span class="growth-card-note">${phaseTitle(current.phase)}</span>`}</div>
-    ${stepper(current.phase)}
+    ${stepper(current.phase, details, { goals: audience === 'student' })}
     <div class="jr-current">
       <p class="jr-current-cap">Fase atual</p>
       <p class="jr-current-name">${phaseNumber(current.phase)} · ${current.label || phaseLabel(current.phase)}</p>
+      ${range ? html`<p class="jr-current-since">Faixa: ${range} de faturamento acumulado</p>` : ''}
       ${current.since ? html`<p class="jr-current-since">Desde ${instantDayMonthYear(current.since)}</p>` : ''}
       ${current.note && history.length === 0 ? html`<p class="jr-current-note">${current.note}</p>` : ''}
+      ${audience === 'mentora' ? currentGoals(currentInfo) : ''}
+      ${suggested && suggested !== current.phase ? html`<p class="jr-suggest">${icon('sparkle', { size: 14, stroke: 2 })}<span>${suggestionText(suggested, current.phase)} A fase só muda quando você registra.</span></p>` : ''}
     </div>
     <div class="jr-history">
       <h3 class="eyebrow eyebrow-muted">Linha do tempo</h3>
@@ -73,7 +98,7 @@ export function journeyCard(journey, { title = 'Minha jornada', headingId = uid(
         ? html`<p class="muted jr-history-empty">${audience === 'mentora' ? 'Nenhuma mudança de fase registrada ainda. Ela está na Fase 01 desde o início da mentoria.' : 'Você está na Fase 01 desde o início da mentoria. Quando a sua mentora registrar uma nova fase, ela aparece aqui com as observações dela.'}</p>`
         : html`<ol class="jr-timeline">${history.map(timelineItem)}</ol>`}
     </div>
-    <p class="jr-foot">${audience === 'mentora' ? 'A fase muda só quando você registra. A aluna vê a fase, a data e a observação.' : 'A fase é registrada pela sua mentora; nada muda sozinho.'}</p>
+    <p class="jr-foot">${audience === 'mentora' ? 'A fase muda só quando você registra. A aluna vê a fase, a data e a observação.' : 'A fase é registrada pela sua mentora; nada muda sozinho. As faixas usam o faturamento acumulado que você declara em Meu faturamento.'}</p>
   </section>`;
 }
 
@@ -236,28 +261,46 @@ export async function openFeedbackDialog({ api, checkin, studentName }) {
   return { saved, hadFailure, checkin: result };
 }
 
-function phaseSelect(current) {
-  const suggested = Math.min(4, current + 1) === current ? '' : String(Math.min(4, current + 1));
+function phaseSelect(current, suggested) {
+  // A sugestão do faturamento (quando há e é diferente da atual) vem pré-escolhida; senão, a fase seguinte. Nada é salvo
+  // sem a mentora confirmar: a troca de fase continua manual.
+  const next = Math.min(4, current + 1) === current ? '' : String(Math.min(4, current + 1));
+  const picked = suggested && suggested !== current ? String(suggested) : next;
   return html`<div class="field">
     <label class="field-label" for="jr-phase">Nova fase</label>
     <div class="field-control"><select${attrs({ id: 'jr-phase', name: 'phase', class: 'field-input', required: true, 'aria-required': 'true', 'aria-describedby': 'jr-phase-error' })}>
-      <option${attrs({ value: '', selected: suggested === '' })}>Escolha a fase</option>
-      ${PHASES.map((p) => html`<option${attrs({ value: String(p.phase), selected: String(p.phase) === suggested })}>${phaseTitle(p.phase)}${p.phase === current ? ' (atual)' : ''}</option>`)}
+      <option${attrs({ value: '', selected: picked === '' })}>Escolha a fase</option>
+      ${PHASES.map((p) => html`<option${attrs({ value: String(p.phase), selected: String(p.phase) === picked })}>${phaseTitle(p.phase)}${p.phase === current ? ' (atual)' : ''}${p.phase === suggested ? ' (sugerida)' : ''}</option>`)}
     </select></div>
     <p class="field-error" id="jr-phase-error" role="alert"></p>
   </div>`;
 }
 
+/** Quadro das 4 fases com faixa e objetivos, dentro do diálogo (só leitura, para orientar a escolha). */
+function phaseGuide(details, current, suggested) {
+  return html`<div class="jr-guide">
+    ${suggested ? html`<p class="jr-suggest jr-suggest--box" role="note">${icon('sparkle', { size: 15, stroke: 2 })}<span><strong>Fase sugerida pelo faturamento:</strong> ${phaseTitle(suggested)}. ${suggested === current ? 'É a fase atual dela.' : 'É só uma sugestão: a fase muda quando você registra.'}</span></p>` : ''}
+    <h3 class="eyebrow eyebrow-muted" id="jr-guide-title">Faixas e objetivos de cada fase</h3>
+    <ul class="jr-guide-list" aria-labelledby="jr-guide-title">${details.map((d) => html`<li${attrs({ class: `jr-guide-item${d.phase === current ? ' is-current' : ''}${d.phase === suggested ? ' is-suggested' : ''}` })}>
+      <p class="jr-guide-name">${phaseTitle(d.phase)}${d.phase === current ? html` ${badge('Atual', 'accent')}` : ''}${d.phase === suggested ? html` ${badge('Sugerida', 'good')}` : ''}</p>
+      ${phaseRangeText(d.range) ? html`<p class="jr-guide-range">${phaseRangeText(d.range)}</p>` : ''}
+      ${d.goals.length ? html`<p class="jr-guide-goals">${d.goals.join(' · ')}</p>` : ''}
+    </li>`)}</ul>
+  </div>`;
+}
+
 /** Alterar a fase da aluna (students.manage). Resolve `{ saved, hadFailure, journey }`. */
-export async function openPhaseDialog({ api, studentId, studentName, current }) {
+export async function openPhaseDialog({ api, studentId, studentName, current, journey = null }) {
   let result = null;
+  const details = phaseDetails(journey?.phases);
+  const suggested = suggestedPhaseOf(journey);
   const { saved, hadFailure } = await openTrackedFormDialog({
     title: 'Alterar fase',
     description: `${studentName ?? 'A aluna'} está na ${phaseTitle(current)}. A mudança fica no histórico e a aluna recebe um aviso.`,
     submitLabel: 'Registrar fase',
     busyLabel: 'Registrando…',
     className: 'dialog-wide',
-    body: html`${phaseSelect(current)}
+    body: html`${phaseGuide(details, current, suggested)}${phaseSelect(current, suggested)}
       ${textareaField({ id: 'jr-phase-note', name: 'note', label: 'Observação (opcional)', max: PHASE_NOTE_MAX, rows: 4, hint: html`<strong>A aluna vê esta observação</strong> na jornada dela, junto com a fase e a data. Até ${PHASE_NOTE_MAX.toLocaleString('pt-BR')} caracteres.` })}`,
     validators: {
       note: phaseNoteError,

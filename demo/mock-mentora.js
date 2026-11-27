@@ -3,7 +3,7 @@
 // Só sinais de mentoria: o mock nunca devolve R$, pessoas, leads, empresas, oportunidades, tarefas nem alvos de meta.
 import { CATEGORY_LABELS } from './growth-data.js';
 import { phaseLabel } from './journey-data.js';
-import { ACTIVE_BAND_IDS, bandOf, compareActive, countError, deltaMonth, lastMonths, networkTotals, upsertMonth } from '../shared/active-students.js';
+import { ACTIVE_BAND_IDS, bandOf, compareActive, lastMonths, monthKey, networkTotals, shiftMonth } from '../shared/active-students.js';
 import {
   activityLabel,
   ATTENTION_ORDER,
@@ -38,14 +38,37 @@ export function createMentoraDemo(d) {
   const levelName = (n) => d.LEVELS[n - 1]?.name ?? d.LEVELS[0].name;
   const levelDto = (n) => ({ n, name: levelName(n) });
 
-  // "Alunas ativas": número auto-informado por cada aluna (nunca calculado do CRM). Contrato em docs/design/HANDOFF.md.
-  const activeOf = (u, now) => {
-    const a = u.activeStudents;
-    const last = a?.history?.at(-1);
-    if (!last) return { count: null, updatedAt: null, deltaMonth: null };
-    return { count: last.count, updatedAt: a.updatedAt, deltaMonth: deltaMonth(a.history, now.toISOString()) };
+  // "Alunas ativas" (ajuste D1, 26/11/2026): CALCULADO a partir dos clientes da aluna (contato com oportunidade ganha ou venda
+  // ativa, a regra de "cliente" da Entrega 3), como a função mentora_student_clients da migração 0035. Só números: a mentora
+  // nunca recebe nomes de clientes. O número que a aluna digitava antes fica guardado (u.activeStudents), sem uso.
+  /** Primeiro momento em que cada contato virou cliente (a mais antiga entre a oportunidade ganha e a venda ativa). */
+  const clientFirsts = (u) => {
+    const firsts = new Map();
+    const add = (personId, at) => {
+      if (!personId) return;
+      const prev = firsts.get(personId);
+      if (prev === undefined || (at && (prev === null || at < prev))) firsts.set(personId, at ?? null);
+    };
+    for (const x of db().deals ?? []) if (x.ownerId === u.id && x.stage === 'won') add(x.personId, x.closedAt);
+    for (const s of db().sales ?? []) if (s.ownerId === u.id && s.status === 'active') add(s.personId, s.createdAt);
+    return [...firsts.values()];
   };
-  const activeDetail = (u, now) => ({ ...activeOf(u, now), history: lastMonths(u.activeStudents?.history ?? [], now.toISOString()).map(({ month, count }) => ({ month, count })) });
+  /** Início do mês de Brasília (dia 1º, 00:00 em UTC-3) de um mês "AAAA-MM", em ms. */
+  const monthStartMs = (month) => Date.parse(`${month}-01T03:00:00.000Z`);
+  const activeOf = (u, now) => {
+    const firsts = clientFirsts(u);
+    const start = monthStartMs(monthKey(now.toISOString()));
+    return { count: firsts.length, updatedAt: now.toISOString(), deltaMonth: firsts.filter((at) => at !== null && Date.parse(at) >= start).length };
+  };
+  /** Com o histórico dos últimos 6 meses: clientes acumulados no fim de cada mês (o mês atual = hoje). */
+  const activeDetail = (u, now) => {
+    const firsts = clientFirsts(u);
+    const history = lastMonths([], now.toISOString()).map(({ month }) => {
+      const end = monthStartMs(shiftMonth(month, 1));
+      return { month, count: firsts.filter((at) => at === null || Date.parse(at) < end).length };
+    });
+    return { ...activeOf(u, now), history, source: 'clients' };
+  };
 
   const mentora = () => db().users.find((u) => u.role === 'admin');
   const students = () => db().users.filter((u) => u.role === 'user');
@@ -432,7 +455,7 @@ export function createMentoraDemo(d) {
         achievements: {
           unlocked: unlocked.length,
           total: Math.max(catalog.length, unlocked.length),
-          items: unlocked.slice(0, 12).map(({ unlock, a }) => ({ id: a.id, title: a.title, category: a.category, categoryLabel: CATEGORY_LABELS[a.category] ?? a.category, unlockedAt: unlock.unlockedAt })),
+          items: unlocked.slice(0, 12).map(({ unlock, a }) => ({ id: a.id, title: a.title, category: a.category, categoryLabel: CATEGORY_LABELS[a.category] ?? a.category, icon: a.icon ?? null, unlockedAt: unlock.unlockedAt })),
         },
         challenges: enrollmentsOf(u.id).map((e) => ({
           id: e.challengeId,
@@ -644,7 +667,7 @@ export function createMentoraDemo(d) {
     return { status: 200, body: { data: rows.map((s) => ({ ...sessionDto(s), studentName: ids.get(s.studentId) })) } };
   }
 
-  // ---------------------------------------------------------------- alunas ativas (a aluna informa o próprio número)
+  // ---------------------------------------------------------------- alunas ativas (calculado dos clientes da própria aluna)
 
   function getOwnActive(searchParams) {
     const u = d.requireStudent();
@@ -652,20 +675,10 @@ export function createMentoraDemo(d) {
     return { status: 200, body: activeDetail(u, d.clock()) };
   }
 
-  function putOwnActive(body) {
-    const u = d.requireStudent();
-    const b = requireBody(body);
-    const issues = createIssues();
-    onlyKeys(b, ['count'], issues);
-    if (b.count === undefined || b.count === null) issues.add('count', 'Informe quantas alunas ativas você tem hoje.');
-    else {
-      const problem = countError(b.count);
-      if (problem) issues.add('count', problem);
-    }
-    issues.throwIfAny();
-    const now = d.clock();
-    u.activeStudents = { history: upsertMonth(u.activeStudents?.history ?? [], b.count, now.toISOString()), updatedAt: d.stamp() };
-    return { status: 200, body: activeDetail(u, now) };
+  /** A gravação manual acabou (D1): 410, com a explicação. */
+  function putOwnActive() {
+    d.requireStudent();
+    throw Errors.gone('active_students_automatic', '"Alunas ativas" agora é calculado a partir dos seus clientes e se atualiza sozinho.');
   }
 
   // ---------------------------------------------------------------- lado da aluna (somente leitura)
@@ -714,7 +727,8 @@ export function createMentoraDemo(d) {
       ['DELETE', new RegExp(`^mentora/students/${SEG}/sessions/${SEG}$`), (m) => deleteSession(m[1], m[2])],
       ['GET', /^mentora\/sessions$/, (_m, q) => sessionsRange(q)],
       ['GET', /^account\/active-students$/, (_m, q) => getOwnActive(q)],
-      ['PUT', /^account\/active-students$/, (_m, _q, body) => putOwnActive(body)],
+      ['PUT', /^account\/active-students$/, () => putOwnActive()],
+      ['PATCH', /^account\/active-students$/, () => putOwnActive()],
       ['GET', /^mentoring\/sessions$/, (_m, q) => studentSessions(q)],
       ['GET', /^mentoring\/next$/, (_m, q) => studentNext(q)],
     ],

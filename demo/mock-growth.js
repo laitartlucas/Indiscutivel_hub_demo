@@ -2,6 +2,8 @@
 // sobre o estado em memória. Recebe do mock principal só o que precisa (banco, relógio, XP, notificações, validação).
 import {
   ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_ICON_KEYS,
+  ACHIEVEMENT_ICONS,
   ACTION_KINDS,
   CATEGORY_LABELS,
   completionPct,
@@ -17,8 +19,11 @@ import {
   RULES,
   SEED_ACHIEVEMENTS,
 } from './growth-data.js';
+import { CHECKIN_PROMPT_CHARS, CHECKIN_REQUIREMENTS } from './journey-data.js';
 
 const DAY = 86_400_000;
+/** Caracteres de direção e de formatação (bidi), os mesmos recusados nos nomes de arquivo (mock-journey.js e o servidor). */
+const BIDI_CHARS = /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 const MINUTE = 60_000;
 const VERSION_CONFLICT = 'Este item foi alterado em outra aba ou outro dispositivo. Recarregue e tente de novo.';
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -173,6 +178,9 @@ export function createGrowthDemo(d) {
     return result;
   }
 
+  /** Ajustes D3 e D5: validação da equipe e check-in personalizado (desafios antigos: sem validação, sem pergunta, nada obrigatório). */
+  const challengeSettings = (c) => ({ requiresValidation: Boolean(c.requiresValidation), checkinPrompt: c.checkinPrompt ?? null, checkinRequires: [...(c.checkinRequires ?? [])] });
+
   const growthField = (r) => (r.achievements.length || r.challenges.length ? { growth: { achievements: r.achievements.map((a) => ({ id: a.id, title: a.title })), challenges: r.challenges.map((c) => ({ id: c.id, title: c.title })) } } : {});
   const xpField = (xp) => (xp > 0 ? { xpAwarded: xp } : {});
 
@@ -184,7 +192,7 @@ export function createGrowthDemo(d) {
     const current = a.ruleKind === 'challenge_award' ? null : metrics[a.ruleKind];
     const progress = unlock || current === null ? null : { current: Math.min(current, a.ruleValue), target: a.ruleValue, pct: Math.min(100, Math.floor((current / a.ruleValue) * 100)), unit: unitOf(a.ruleKind) };
     return {
-      id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category],
+      id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category], icon: a.icon ?? null,
       criteria: describeRule(a.ruleKind, a.ruleValue), xpReward: a.xpReward, unlocked: Boolean(unlock), unlockedAt: unlock?.unlockedAt ?? null, progress,
       linkedChallenge: a.ruleKind === 'challenge_award' ? (linked.get(a.id) ?? null) : null,
     };
@@ -204,6 +212,7 @@ export function createGrowthDemo(d) {
       achievement: achievement ? { id: achievement.id, title: achievement.title } : null, startsOn: c.startsOn, endsOn: c.endsOn, phase,
       daysLeft: phase === 'ended' ? 0 : daysLeft(today, c.endsOn), daysUntil: daysUntil(today, c.startsOn), state, enrolled: Boolean(enrollment),
       joinedAt: enrollment?.joinedAt ?? null, completedAt: enrollment?.completedAt ?? null, progress: { done: doneCount, total, pct: completionPct(doneCount, total) },
+      ...challengeSettings(c),
     };
     if (!detail) return base;
     const { start, end } = periodBounds(c.startsOn, c.endsOn);
@@ -216,7 +225,12 @@ export function createGrowthDemo(d) {
         counts.set(a.kind, count);
         current = doneAt ? a.target : Math.min(count, a.target);
       }
-      return { id: a.id, title: a.title, xp: a.xp, position: a.position, kind: a.kind, automatic: a.kind !== 'manual', target: a.target, hint: describeAction(a.kind, a.target), current, done: Boolean(doneAt), doneAt: doneAt ?? null };
+      return {
+        id: a.id, title: a.title, xp: a.xp, position: a.position, kind: a.kind, automatic: a.kind !== 'manual', target: a.target, hint: describeAction(a.kind, a.target), current,
+        done: Boolean(doneAt), doneAt: doneAt ?? null,
+        // Ajuste D3: a evidência (e a validação da equipe) da ação manual; automáticas nunca têm envio.
+        submission: a.kind === 'manual' ? (d.submissionFor?.(u.id, a.id) ?? null) : null,
+      };
     });
     return { ...base, actions };
   }
@@ -270,7 +284,7 @@ export function createGrowthDemo(d) {
       .slice(0, 5)
       .map((x) => {
         const a = byId.get(x.achievementId);
-        return { id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category], xpReward: a.xpReward, unlockedAt: x.unlockedAt };
+        return { id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category], icon: a.icon ?? null, xpReward: a.xpReward, unlockedAt: x.unlockedAt };
       });
     return { status: 200, body: { data } };
   }
@@ -332,6 +346,17 @@ export function createGrowthDemo(d) {
     const action = c.actions.find((a) => a.id === actionId);
     if (!action) throw Errors.notFound('Ação não encontrada.');
     if (action.kind !== 'manual') throw Errors.conflict('action_automatic', 'Esta ação é calculada sozinha, a partir do que você registra no Hub.');
+    // Ajuste D3: com validação da equipe, marcar uma ação ainda não feita vira um envio "aguardando validação" (sem XP);
+    // desmarcar uma ação validada pela equipe não é possível (409 submission_final).
+    const already = db().challengeProgress.some((p) => p.userId === u.id && p.actionId === actionId);
+    if (done && c.requiresValidation && !already) return d.submissions().markViaDone(u, c, action);
+    if (!done) d.submissions().assertNotFinal(u, c, action);
+    return manualDone(u, c, action, done);
+  }
+
+  /** Marcar/desmarcar como antes (sem validação da equipe): XP da ação na hora, uma vez só. */
+  function manualDone(u, c, action, done) {
+    const actionId = action.id;
     const phase = phaseOf(todayStr(), c.startsOn, c.endsOn);
     const enrollment = db().challengeEnrollments.find((e) => e.userId === u.id && e.challengeId === c.id);
     if (!enrollment) throw Errors.conflict('not_enrolled', 'Participe do desafio para marcar as ações.');
@@ -402,12 +427,13 @@ export function createGrowthDemo(d) {
   const options = () => ({
     ruleKinds: RULE_KINDS.filter((kind) => kind !== 'revenue_won_total').map((kind) => ({ kind, label: RULES[kind].label, unit: RULES[kind].unit, decimals: RULES[kind].decimals, max: RULES[kind].max })),
     categories: ACHIEVEMENT_CATEGORIES.map((key) => ({ key, label: CATEGORY_LABELS[key] })),
+    icons: ACHIEVEMENT_ICONS.map((i) => ({ key: i.key, label: i.label })),
   });
 
   const studentsOf = () => db().users.filter((x) => x.role === 'user');
   const unlockCount = (a) => db().achievementUnlocks.filter((x) => x.achievementId === a.id).length;
   const mentoraAchievementDto = (a) => ({
-    id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category], ruleKind: a.ruleKind,
+    id: a.id, title: a.title, description: a.description, category: a.category, categoryLabel: CATEGORY_LABELS[a.category], icon: a.icon ?? null, ruleKind: a.ruleKind,
     ruleLabel: RULES[a.ruleKind].label, ruleValue: a.ruleValue, criteria: describeRule(a.ruleKind, a.ruleValue), xpReward: a.xpReward, active: a.active,
     version: a.version, unlockCount: isCrmRule(a.ruleKind) ? maskedCount(unlockCount(a)) : unlockCount(a),
     privateRule: isCrmRule(a.ruleKind), locked: a.ruleKind === 'revenue_won_total',
@@ -430,6 +456,13 @@ export function createGrowthDemo(d) {
     };
   }
 
+  /** Ajuste D4: a lista fixa de ícones das conquistas. */
+  function mentoraAchievementIcons(searchParams) {
+    adminOnly();
+    noQuery(searchParams);
+    return { status: 200, body: { icons: ACHIEVEMENT_ICONS.map((i) => ({ key: i.key, label: i.label })) } };
+  }
+
   function mentoraGetAchievement(id, searchParams) {
     const m = adminOnly();
     noQuery(searchParams);
@@ -450,6 +483,12 @@ export function createGrowthDemo(d) {
     if (!partial || has('title')) out.title = text(b.title, 'title', { max: 60, label: 'o nome da conquista' }, issues);
     if (!partial || has('description')) out.description = has('description') ? description(b.description, 'description', 200, issues) : '';
     if (!partial || has('category')) out.category = ACHIEVEMENT_CATEGORIES.includes(b.category) ? b.category : void issues.add('category', 'Categoria inválida.');
+    // Ajuste D4: ícone da lista fixa (null = o ícone da categoria).
+    if (!partial || has('icon')) {
+      const icon = has('icon') ? b.icon : null;
+      if (icon === null || ACHIEVEMENT_ICON_KEYS.includes(icon)) out.icon = icon;
+      else issues.add('icon', 'Ícone inválido. Escolha um ícone da lista.');
+    }
     if (!partial || has('ruleKind')) out.ruleKind = RULE_KINDS.includes(b.ruleKind) ? b.ruleKind : void issues.add('ruleKind', 'Regra inválida.');
     if (has('xpReward') || !partial) {
       const xp = has('xpReward') ? b.xpReward : 0;
@@ -467,7 +506,7 @@ export function createGrowthDemo(d) {
     const m = adminOnly();
     const b = requireBody(body);
     const issues = createIssues();
-    onlyKeys(b, ['title', 'description', 'category', 'ruleKind', 'ruleValue', 'xpReward', 'active'], issues);
+    onlyKeys(b, ['title', 'description', 'category', 'icon', 'ruleKind', 'ruleValue', 'xpReward', 'active'], issues);
     const f = readAchievementFields(b, issues, { partial: false });
     if (f.ruleKind === 'revenue_won_total') issues.add('ruleKind', REVENUE_RULE_MESSAGE);
     if (f.ruleKind) f.ruleValue = checkRuleValue(f.ruleKind, f.ruleValue, issues);
@@ -481,7 +520,7 @@ export function createGrowthDemo(d) {
     const m = adminOnly();
     const b = requireBody(body);
     const issues = createIssues();
-    onlyKeys(b, ['title', 'description', 'category', 'ruleKind', 'ruleValue', 'xpReward', 'active', 'version'], issues);
+    onlyKeys(b, ['title', 'description', 'category', 'icon', 'ruleKind', 'ruleValue', 'xpReward', 'active', 'version'], issues);
     const version = readVersion(b.version, issues);
     const f = readAchievementFields(b, issues, { partial: true });
     issues.throwIfAny();
@@ -532,6 +571,7 @@ export function createGrowthDemo(d) {
       id: c.id, title: c.title, description: c.description, status: c.status, phase: c.status === 'published' ? phaseOf(todayStr(), c.startsOn, c.endsOn) : null,
       startsOn: c.startsOn, endsOn: c.endsOn, durationDays: c.durationDays, rewardXp: c.rewardXp, classNames: c.classNames,
       achievement: c.achievementId ? { id: c.achievementId, title: achievementTitleOf(c) } : null, version: c.version,
+      ...challengeSettings(c),
     };
   }
 
@@ -542,6 +582,8 @@ export function createGrowthDemo(d) {
       participants: enrollments.length,
       completed: hasAuto(c) ? maskedCount(enrollments.filter((e) => e.completedAt).length) : enrollments.filter((e) => e.completedAt).length,
       avgPct: enrollments.length && manualOf(c).length ? completionPct(doneTotal, enrollments.length * manualOf(c).length) : null,
+      /** Envios de evidência aguardando a validação da equipe (ajuste D3). */
+      pendingValidations: d.submissions?.().pendingByChallenge().get(c.id) ?? 0,
     };
   }
 
@@ -578,7 +620,7 @@ export function createGrowthDemo(d) {
       .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || b.startsOn.localeCompare(a.startsOn) || b.createdAt.localeCompare(a.createdAt));
     return {
       status: 200,
-      body: { total: rows.length, classes: classNamesOf(), data: rows.map((c) => ({ ...mentoraChallengeBase(c), actionsCount: c.actions.length, hasAutoActions: hasAuto(c), ...(({ participants, completed, avgPct }) => ({ participants, completed, avgPct }))(metricsOf(c)) })), options: options() },
+      body: { total: rows.length, classes: classNamesOf(), data: rows.map((c) => ({ ...mentoraChallengeBase(c), actionsCount: c.actions.length, hasAutoActions: hasAuto(c), ...(({ participants, completed, avgPct, pendingValidations }) => ({ participants, completed, avgPct, pendingValidations }))(metricsOf(c)) })), options: options() },
     };
   }
 
@@ -631,6 +673,40 @@ export function createGrowthDemo(d) {
     return id;
   }
 
+  // ---- ajustes D3 e D5: validação da equipe, pergunta e obrigatórios do check-in
+  const SETTINGS_KEYS = ['requiresValidation', 'checkinPrompt', 'checkinRequires'];
+
+  function readSettings(b, issues) {
+    const out = {};
+    if (Object.hasOwn(b, 'requiresValidation')) {
+      if (typeof b.requiresValidation === 'boolean') out.requiresValidation = b.requiresValidation;
+      else issues.add('requiresValidation', 'Informe se os pontos dependem da validação da equipe.');
+    }
+    if (Object.hasOwn(b, 'checkinPrompt')) {
+      const value = b.checkinPrompt;
+      if (value === null) out.checkinPrompt = null;
+      else if (typeof value !== 'string') issues.add('checkinPrompt', 'Pergunta do check-in inválida.');
+      else {
+        const s = value.trim();
+        if (s.length > CHECKIN_PROMPT_CHARS) issues.add('checkinPrompt', `Pergunta longa demais (máximo ${CHECKIN_PROMPT_CHARS} caracteres).`);
+        // Controle e direção de texto (bidi), como nos nomes de arquivo.
+        else if (d.CONTROL_CHARS.test(s) || BIDI_CHARS.test(value)) issues.add('checkinPrompt', 'A pergunta contém caracteres inválidos.');
+        else out.checkinPrompt = s === '' ? null : s;
+      }
+    }
+    if (Object.hasOwn(b, 'checkinRequires')) {
+      const value = b.checkinRequires;
+      if (!Array.isArray(value) || value.length > CHECKIN_REQUIREMENTS.length) issues.add('checkinRequires', 'Escolha texto, link ou arquivo.');
+      else {
+        const bad = value.findIndex((x) => !CHECKIN_REQUIREMENTS.includes(x));
+        // Sem repetição, na ordem canônica (texto, link, arquivo).
+        if (bad >= 0) issues.add(`checkinRequires.${bad}`, 'Escolha texto, link ou arquivo.');
+        else out.checkinRequires = CHECKIN_REQUIREMENTS.filter((x) => value.includes(x));
+      }
+    }
+    return out;
+  }
+
   const DURATION = { required: 'Informe a duração.', whole: 'A duração precisa ser um número inteiro.', min: 'A duração mínima é 1 dia.', max: 'A duração máxima é 90 dias.' };
   const REWARD = { required: 'Informe a recompensa.', whole: 'O XP precisa ser um número inteiro.', min: 'O XP não pode ser negativo.', max: 'O XP máximo é 2000.' };
 
@@ -645,7 +721,7 @@ export function createGrowthDemo(d) {
     const m = adminOnly();
     const b = requireBody(body);
     const issues = createIssues();
-    onlyKeys(b, ['title', 'description', 'durationDays', 'rewardXp', 'achievementId', 'startsOn', 'classNames', 'actions'], issues);
+    onlyKeys(b, ['title', 'description', 'durationDays', 'rewardXp', 'achievementId', 'startsOn', 'classNames', 'actions', ...SETTINGS_KEYS], issues);
     const title = text(b.title, 'title', { max: 80, label: 'o nome do desafio' }, issues);
     const desc = Object.hasOwn(b, 'description') ? description(b.description, 'description', 500, issues) : '';
     const durationDays = wholeInt(b.durationDays, 'durationDays', [1, 90], DURATION, issues);
@@ -654,10 +730,12 @@ export function createGrowthDemo(d) {
     const classNames = Object.hasOwn(b, 'classNames') ? readClassNames(b.classNames, issues) : [];
     const actions = Object.hasOwn(b, 'actions') ? readActions(b.actions, issues) : [];
     const achievementId = assertAchievementOwned(m, b.achievementId ?? null, issues);
+    // Ajuste D3: desafio novo nasce com "pontos só depois da validação da equipe" ligado.
+    const settings = { requiresValidation: true, checkinPrompt: null, checkinRequires: [], ...readSettings(b, issues) };
     issues.throwIfAny();
     const c = {
       id: d.newId(), mentoraId: m.id, title, description: desc, durationDays, rewardXp, achievementId, status: 'draft', startsOn, endsOn: endsOnFor(startsOn, durationDays),
-      classNames, publishedAt: null, version: 1, createdAt: d.stamp(), actions: [],
+      classNames, publishedAt: null, version: 1, createdAt: d.stamp(), actions: [], ...settings,
     };
     db().challenges.push(c);
     materializeActions(c, actions);
@@ -668,7 +746,7 @@ export function createGrowthDemo(d) {
     const m = adminOnly();
     const b = requireBody(body);
     const issues = createIssues();
-    onlyKeys(b, ['title', 'description', 'durationDays', 'rewardXp', 'achievementId', 'startsOn', 'classNames', 'actions', 'version'], issues);
+    onlyKeys(b, ['title', 'description', 'durationDays', 'rewardXp', 'achievementId', 'startsOn', 'classNames', 'actions', 'version', ...SETTINGS_KEYS], issues);
     const version = readVersion(b.version, issues);
     const has = (k) => Object.hasOwn(b, k);
     const patch = {};
@@ -680,6 +758,8 @@ export function createGrowthDemo(d) {
     if (has('classNames')) patch.classNames = readClassNames(b.classNames, issues);
     if (has('achievementId')) patch.achievementId = assertAchievementOwned(m, b.achievementId, issues);
     const actions = has('actions') ? readActions(b.actions, issues) : undefined;
+    // Validação, pergunta e obrigatórios do check-in mudam a qualquer momento (também depois de publicado).
+    Object.assign(patch, readSettings(b, issues));
     issues.throwIfAny();
     const c = ownedChallenge(m, id);
     const structural = ['durationDays', 'rewardXp', 'achievementId', 'startsOn', 'classNames', 'actions'];
@@ -754,6 +834,7 @@ export function createGrowthDemo(d) {
     ['DELETE', new RegExp(`^challenges/${SEG}/actions/${SEG}/done$`), (m) => setManualDone(m[1], m[2], false)],
 
     ['GET', /^mentora\/achievements$/, (_m, q) => mentoraListAchievements(q)],
+    ['GET', /^mentora\/achievements\/icons$/, (_m, q) => mentoraAchievementIcons(q)],
     ['POST', /^mentora\/achievements$/, (_m, _q, body) => mentoraCreateAchievement(body)],
     ['GET', new RegExp(`^mentora/achievements/${SEG}$`), (m, q) => mentoraGetAchievement(m[1], q)],
     ['PATCH', new RegExp(`^mentora/achievements/${SEG}$`), (m, _q, body) => mentoraPatchAchievement(m[1], body)],
@@ -779,5 +860,31 @@ export function createGrowthDemo(d) {
     return { ...result, body: { ...result.body, ...growthField(events) } };
   }
 
-  return { routes, afterAction, HttpError };
+  // ---------------------------------------------------------------- para as evidências e validações (mock-submissions.js)
+
+  /** Marca a ação manual como feita (uma vez) e concede o XP da ação (a chave impede repetir). Devolve o XP concedido agora. */
+  function grantAction(u, action, at) {
+    if (db().challengeProgress.some((p) => p.userId === u.id && p.actionId === action.id)) return 0;
+    db().challengeProgress.push({ userId: u.id, actionId: action.id, doneAt: at, source: 'manual' });
+    return action.xp > 0 ? d.awardXp(u, 'challenge_action', `chal-action:${action.id}`, at, action.xp) : 0;
+  }
+
+  /**
+   * Depois de uma validação: conclui o desafio se todas as ações estão feitas (mesmo que o período já tenha terminado: a ação
+   * foi feita dentro dele) e reavalia as conquistas. Devolve o que mudou.
+   */
+  function settleAfterValidation(u, c, at) {
+    const result = emptyResult();
+    const enrollment = db().challengeEnrollments.find((e) => e.userId === u.id && e.challengeId === c.id);
+    if (enrollment && !enrollment.completedAt && c.actions.length > 0 && doneRows(u, c).length === c.actions.length) finishChallenge(u, c, at, result);
+    if (c.mentoraId) evaluateAchievements(u, c.mentoraId, at, result);
+    return result;
+  }
+
+  return {
+    routes, afterAction, HttpError,
+    visible, evaluate, grantAction, settleAfterValidation, emptyResult, xpField, growthField,
+    challengeDetail: (u, c) => challengeDto(u, c, true),
+    markManualDone: (u, c, action) => manualDone(u, c, action, true),
+  };
 }

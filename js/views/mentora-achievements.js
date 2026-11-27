@@ -1,7 +1,8 @@
 import { ApiError, describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
-import { categoryIcon, xpText } from '../lib/growth.js';
+import { xpText } from '../lib/growth.js';
+import { achievementGlyph, iconLabel } from '../lib/achievement-icons.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
@@ -21,7 +22,7 @@ function retryBlock(error) {
 function card(a) {
   return html`<li${attrs({ class: `mg-ach-card${a.active ? '' : ' is-off'}`, 'data-ach': a.id })}>
     <div class="mg-ach-head">
-      <span class="mg-ach-medal" aria-hidden="true">${icon(categoryIcon(a.category), { size: 22, stroke: 1.4 })}</span>
+      <span class="mg-ach-medal" title="${iconLabel(a.icon)}" aria-hidden="true">${icon(achievementGlyph(a), { size: 22, stroke: 1.4 })}</span>
       <div class="mg-ach-who"><h3 class="mg-ach-name">${a.title}</h3><span class="mg-ach-cat">${a.categoryLabel}${a.active ? '' : ' · desativada'}</span></div>
       <span class="mg-ach-switch"><button${attrs({ type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(a.active), 'aria-label': `Ativar ${a.title}`, 'data-action': 'toggle', 'data-id': a.id })}></button></span>
     </div>
@@ -100,14 +101,14 @@ export function renderMentoraAchievements({ root, session, api, navigate }) {
       }
     }
     if (disposed) return;
-    const { saved, hadFailure } = await openAchievementDialog({ api, achievement: detail, options: data.options.ruleKinds, categories: data.options.categories, unlockedBy });
+    const { saved, hadFailure } = await openAchievementDialog({ api, achievement: detail, options: data.options.ruleKinds, categories: data.options.categories, icons: data.options.icons, unlockedBy });
     if (disposed) return;
     if (saved) toast('Conquista atualizada.', { tone: 'success' });
     if (saved || hadFailure) await load({ focusId: id });
   }
 
   async function create() {
-    const { saved, hadFailure } = await openAchievementDialog({ api, options: data.options.ruleKinds, categories: data.options.categories });
+    const { saved, hadFailure } = await openAchievementDialog({ api, options: data.options.ruleKinds, categories: data.options.categories, icons: data.options.icons });
     if (disposed) return;
     if (saved) toast('Conquista criada.', { tone: 'success' });
     if (saved || hadFailure) await load();

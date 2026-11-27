@@ -87,6 +87,12 @@ export const MENTORIA_POLICY = [
   ['POST', re(`mentora/checkins/${SEG}/feedback`), 'challenges.manage'],
   ['GET', re(`mentora/checkin-files/${SEG}`), 'students.view'],
   ['GET', re(`mentora/challenges/${SEG}/participants`), 'students.view'],
+  // Ajustes de 26/11 (D3): evidências das ações — leitura sob students.view, validar/devolver sob challenges.manage.
+  ['GET', re('mentora/submissions'), 'students.view'],
+  ['GET', re(`mentora/submissions/${SEG}`), 'students.view'],
+  ['POST', re(`mentora/submissions/${SEG}/validate`), 'challenges.manage'],
+  ['POST', re(`mentora/submissions/${SEG}/reject`), 'challenges.manage'],
+  ['GET', re(`mentora/submission-files/${SEG}`), 'students.view'],
   ['GET', re(`mentora/students/${SEG}/notes`), 'notes.manage'],
   ['POST', re(`mentora/students/${SEG}/notes`), 'notes.manage'],
   ['PATCH', re(`mentora/students/${SEG}/notes/${SEG}`), 'notes.manage'],
@@ -106,6 +112,8 @@ export const MENTORIA_POLICY = [
   ['GET', re('mentora/business'), 'business.view'],
   ['GET', re('mentora/reports/journey'), 'reports.view'],
   ['GET', re('mentora/achievements'), 'achievements.manage'],
+  // Ajuste D4: lista fixa de ícones das conquistas.
+  ['GET', re('mentora/achievements/icons'), 'achievements.manage'],
   ['GET', re(`mentora/achievements/${SEG}`), 'achievements.manage'],
   ['POST', re('mentora/achievements'), 'achievements.manage'],
   ['PATCH', re(`mentora/achievements/${SEG}`), 'achievements.manage'],

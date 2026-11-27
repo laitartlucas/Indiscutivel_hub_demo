@@ -4,6 +4,7 @@ import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
 import { dayMonthYear, instantDayMonthYear } from '../lib/growth.js';
 import { PARTICIPANT_FILTERS, checkinsHash, journeyErrorMessage, participantCounts, participantStatus, phaseTitle } from '../lib/journey.js';
+import { validationsHash } from '../lib/submissions.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { alert, badge, button, emptyState, skeleton } from '../ui/components.js';
@@ -54,7 +55,7 @@ export function renderMentoraChallengeDetail({ root, session, api, navigate, par
     heading: 'Desafio',
     eyebrow: html`Crescimento · <a class="back-link" href="#/gestao/desafios">← Desafios</a>`,
     subtitle: html`<span id="mcd-subtitle"></span>`,
-    actions: html`<a class="btn btn-ghost" href="${checkinsHash({ challengeId: id })}">${icon('check', { size: 16, stroke: 2 })}<span>Check-ins deste desafio</span></a>`,
+    actions: html`<a class="btn btn-ghost" href="${checkinsHash({ challengeId: id })}">${icon('check', { size: 16, stroke: 2 })}<span>Check-ins deste desafio</span></a><a class="btn btn-ghost" href="${validationsHash({ challengeId: id })}">${icon('tarefas', { size: 16 })}<span>Validações deste desafio</span></a>`,
     content: html`<div class="growth" id="mcd-body" aria-busy="true">${skeleton(5)}</div>`,
   });
   const body = root.querySelector('#mcd-body');

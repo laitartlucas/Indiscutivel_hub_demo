@@ -215,6 +215,14 @@ export function createRevenueDemo(d) {
     return { revenueTotal: summary.total, padGold: summary.padGold };
   }
 
+  /** Acumulado autodeclarado (texto "12345.67") ou null se a aluna ainda não lançou faturamento que conte (fase sugerida, ajuste D2). */
+  function revenueTotalOf(studentId) {
+    const student = students().find((u) => u.id === studentId);
+    if (!student) return null;
+    const summary = summaryOf(student);
+    return summary.monthCount === 0 ? null : summary.total;
+  }
+
   const LIST_QUERY = {
     month: { pattern: /^\d{4}-(0[1-9]|1[0-2])$/, message: 'Informe o mês no formato AAAA-MM.' },
     q: 'text',
@@ -290,5 +298,5 @@ export function createRevenueDemo(d) {
     return changes;
   }
 
-  return { routes, totalsOf, reevaluateStudent };
+  return { routes, totalsOf, revenueTotalOf, reevaluateStudent };
 }

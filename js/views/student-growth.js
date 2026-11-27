@@ -6,7 +6,8 @@ import { icon } from '../ih-icons.js';
 import { applySizes } from '../lib/widths.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
 import { toast } from '../ui/toast.js';
-import { activeChart, deltaBadge } from '../ui/active-students.js';
+import { activeChart, monthGainBadge } from '../ui/active-students.js';
+import { MENTORA_AUTOMATIC_NOTE } from '../lib/active-clients.js';
 import { formatCount, lastMonths, updatedAgo, updatedOn } from '../../shared/active-students.js';
 import { confirmCancelSession, confirmDeleteNote, NOTE_MAX, noteError, openNoteDialog, openSessionDialog } from './mentoring-dialogs.js';
 
@@ -63,17 +64,18 @@ function renderActivity(g) {
     <p class="mp-muted">Último acesso: <strong>${g.lastAccessAt ? DAY_HOUR.format(new Date(g.lastAccessAt)) : 'nunca acessou'}</strong></p>`;
 }
 
-/** Alunas ativas que a aluna informou (auto-informado; a mentora vê só o número e o histórico de 6 meses). */
+/** Alunas ativas (clientes) da aluna: calculado dos clientes dela (ajustes de 26/11); a mentora vê só o número. */
 function renderActive(g) {
   const a = g.activeStudents;
-  const informed = a && Number.isInteger(a.count);
-  return html`<div class="dash-card-head"><h2 id="pg-active-title">Alunas ativas</h2><span class="mp-muted">Informado pela aluna</span></div>
-    ${informed
-      ? html`<p class="as-profile-top"><span class="as-number">${formatCount(a.count)}</span>${deltaBadge(a.deltaMonth)}</p>
-        <p class="as-meta"><span>${updatedOn(a.updatedAt)}</span><span class="as-sep" aria-hidden="true">·</span><span>${updatedAgo(a.updatedAt)}</span></p>
-        <div class="as-chart-wrap">${activeChart(lastMonths(a.history, new Date().toISOString()))}</div>`
-      : emptyState({ title: 'Ainda não informou.', message: 'Quando ela informar quantas alunas ativas tem, o número e o histórico aparecem aqui.' })}
-    <p class="mp-muted">Por privacidade, você vê só este número, nunca os clientes nem os valores dela.</p>`;
+  const known = a && Number.isInteger(a.count);
+  const history = known && Array.isArray(a.history) && a.history.some((p) => Number.isInteger(p?.count)) ? a.history : null;
+  return html`<div class="dash-card-head"><h2 id="pg-active-title">Alunas ativas (clientes)</h2><span class="mp-muted">Automático</span></div>
+    ${known
+      ? html`<p class="as-profile-top"><span class="as-number">${formatCount(a.count)}</span>${monthGainBadge(a.deltaMonth)}</p>
+        ${a.updatedAt ? html`<p class="as-meta"><span>${updatedOn(a.updatedAt)}</span><span class="as-sep" aria-hidden="true">·</span><span>${updatedAgo(a.updatedAt)}</span></p>` : ''}
+        ${history ? html`<div class="as-chart-wrap">${activeChart(lastMonths(history, new Date().toISOString()))}</div>` : ''}`
+      : emptyState({ title: 'Sem dados ainda.', message: 'Quando ela tiver clientes no Hub, o número aparece aqui.' })}
+    <p class="mp-muted">${MENTORA_AUTOMATIC_NOTE}</p>`;
 }
 
 function renderChallenges(g) {
