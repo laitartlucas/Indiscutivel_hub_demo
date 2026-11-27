@@ -12,7 +12,7 @@ import { toast } from '../ui/toast.js';
 import { mountChallengeCheckins } from './challenge-checkins.js';
 import { actionEvidenceBlock, evidenceFiles, openEvidenceDialog } from './action-evidence.js';
 import { openPhotoViewer } from './journey-ui.js';
-import { submissionStatus, validationRuleText } from '../lib/submissions.js';
+import { directCheckbox, evidenceRequired, submissionStatus, validationRuleText } from '../lib/submissions.js';
 
 /**
  * Detalhe do desafio (aluna): ações, participar/sair e marcar as ações manuais. As automáticas se calculam sozinhas.
@@ -68,19 +68,20 @@ function heroCard(c) {
 }
 
 function actionItem(c, a, busy) {
-  // Com "Pontos só depois da validação da equipe" (ajustes de 26/11), a ação manual não tem caixa: a aluna envia a
-  // evidência e a equipe valida. Sem validação, a caixa continua e a evidência é opcional.
-  const validated = Boolean(c.requiresValidation) && !a.automatic;
-  const editable = c.enrolled && !c.completedAt && c.phase === 'active' && !a.automatic && !validated;
+  // Com "Pontos só depois da validação da equipe" (ajustes de 26/11) ou "Evidência obrigatória para enviar" (Prompt 6),
+  // a ação manual não tem caixa: a aluna envia a evidência (e, com validação, a equipe valida). Sem nenhum dos dois, a
+  // caixa "Marcar como feita" continua e a evidência é opcional.
+  const viaEvidence = !a.automatic && !directCheckbox(c, a);
+  const editable = c.enrolled && !c.completedAt && c.phase === 'active' && !a.automatic && !viaEvidence;
   const progress = a.automatic && a.current !== null ? `${Math.min(a.current, a.target)} / ${a.target}` : null;
   const status = submissionStatus(a.submission);
-  const readOnly = a.automatic || validated;
+  const readOnly = a.automatic || viaEvidence;
   const inner = readOnly
     ? html`<span${attrs({ class: `chal-check${a.done ? ' is-on' : ''}${!a.done && status === 'pending' ? ' is-wait' : ''}`, 'aria-hidden': 'true' })}>${a.done ? icon('check', { size: 12, stroke: 3 }) : !a.done && status === 'pending' ? icon('clock', { size: 12, stroke: 2.4 }) : ''}</span>`
     : html`<input${attrs({ type: 'checkbox', class: 'chal-checkbox', id: `act-${a.id}`, 'data-action-id': a.id, checked: a.done, disabled: !editable || busy, 'aria-describedby': a.hint ? `act-${a.id}-hint` : false })}>`;
   const body = html`<span class="chal-action-text"><span class="chal-action-title">${a.title}</span>${a.hint ? html`<span class="chal-action-hint" id="act-${a.id}-hint">${a.hint}${progress ? html` · <strong>${progress}</strong>` : ''}</span>` : ''}</span>`;
   const evidence = actionEvidenceBlock(c, a);
-  const spoken = a.done ? 'Feita' : status === 'pending' ? 'Aguardando validação' : status === 'rejected' ? 'Devolvida' : 'Pendente';
+  const spoken = a.done ? 'Feita' : status === 'pending' ? 'Aguardando validação' : status === 'rejected' ? 'Devolvida' : status === 'draft' ? 'Rascunho, ainda não enviado' : 'Pendente';
   return html`<li${attrs({ class: `chal-action${a.done ? ' is-done' : ''}${evidence ? ' has-ev' : ''}` })}>${readOnly
     ? html`<span class="chal-action-label">${inner}${body}<span class="sr-only">${spoken}</span></span>`
     : html`<label class="chal-action-label" for="act-${a.id}">${inner}${body}</label>`}${a.xp > 0 ? html`<span class="chal-action-xp">${xpText(a.xp)}</span>` : ''}${evidence}</li>`;
@@ -128,7 +129,7 @@ export function renderChallengeDetail({ root, session, api, navigate, params }) 
       <section class="growth-card" aria-labelledby="chal-actions-title">
         <div class="growth-card-head"><h2 id="chal-actions-title">Ações do desafio</h2><span class="growth-card-note">${data.actions.length === 0 ? 'Sem ações cadastradas' : pending === 0 ? 'Todas feitas' : `${pending} ${pending === 1 ? 'pendente' : 'pendentes'}`}</span></div>
         ${data.enrolled || data.actions.length === 0 ? '' : html`<p class="muted">Participe do desafio para marcar as ações e ganhar XP.</p>`}
-        ${data.enrolled && data.actions.some((a) => !a.automatic) ? html`<p class="adj-rule">${icon(data.requiresValidation ? 'lock' : 'info', { size: 14, stroke: 2 })}<span>${validationRuleText(data)}</span></p>` : ''}
+        ${data.enrolled && data.actions.some((a) => !a.automatic) ? html`<p class="adj-rule">${icon(data.requiresValidation || evidenceRequired(data) ? 'lock' : 'info', { size: 14, stroke: 2 })}<span>${validationRuleText(data)}</span></p>` : ''}
         ${data.actions.length === 0 ? emptyState({ title: 'Este desafio ainda não tem ações', message: 'Sua mentora está preparando as ações.' }) : html`<ul class="chal-actions">${data.actions.map((a) => actionItem(data, a, busy))}</ul>`}
       </section>`);
     applySizes(body);

@@ -7,6 +7,11 @@
 //  - desafio sem validação: igual a antes (marca feito e dá o XP na hora) e a evidência, opcional, fica "validada" na hora, sem
 //    avaliadora;
 //  - ação automática nunca passa por aqui (409 action_automatic).
+// Prompt 6 (27/11/2026, D6; migração 0036):
+//  - desafio com `evidenceRequired`: mandar a ação (POST …/submission e o atalho POST …/done) exige texto, link ou arquivo já
+//    anexado (400 no campo `evidence`), com ou sem validação, no reenvio também;
+//  - arquivo primeiro: POST …/submission/files sem envio cria um RASCUNHO (`draft`): só a aluna vê (fora da fila, das contagens e
+//    das leituras da mentora, que dão 404), sem aviso, sem XP, sem contar a ação; POST …/submission depois o promove.
 // Arquivos: as mesmas regras das evidências de check-in na demonstração (só imagens, 400 KB cada), até 3 por envio, e o MESMO
 // espaço de 3 MB por aluna (check-ins + envios). O `url` de cada arquivo é a data URL (como nos check-ins); as rotas de download
 // (GET /submission-files/:id e /mentora/submission-files/:id) também existem, com os cabeçalhos do servidor.
@@ -18,6 +23,7 @@ const KINDS = ['photo', 'receipt'];
 const FINAL = 'Esta ação já foi validada pela equipe.';
 const VERSION_CONFLICT = 'Este envio foi alterado depois que você abriu. Recarregue e tente de novo.';
 const MENTORA_LINK = '#/gestao/validacoes';
+const EVIDENCE_REQUIRED_MESSAGE = 'Este desafio pede uma evidência: escreva um texto, coloque um link ou anexe uma foto ou PDF.';
 
 export function createSubmissionsDemo(d) {
   const { Errors, createIssues, requireBody, onlyKeys, readQuery, UUID, MULTILINE_CONTROL_CHARS } = d;
@@ -77,7 +83,7 @@ export function createSubmissionsDemo(d) {
   function submissionDto(s) {
     return {
       id: s.id, status: s.status, note: s.note, links: [...s.links], files: filesOf(s.id).map(fileDto), feedback: s.feedback,
-      reviewedByName: s.status === 'pending' ? null : userName(s.reviewedBy), reviewedAt: s.reviewedAt, resubmissions: s.resubmissions ?? 0, version: s.version, createdAt: s.createdAt, updatedAt: s.updatedAt,
+      reviewedByName: s.status === 'pending' || s.status === 'draft' ? null : userName(s.reviewedBy), reviewedAt: s.reviewedAt, resubmissions: s.resubmissions ?? 0, version: s.version, createdAt: s.createdAt, updatedAt: s.updatedAt,
     };
   }
 
@@ -96,6 +102,7 @@ export function createSubmissionsDemo(d) {
   function upsert(u, c, action, existing, fields) {
     const at = d.stamp();
     const reviewedAt = fields.status === 'validated' ? at : null;
+    // Promover um rascunho (draft → pending/validated) não conta como reenvio.
     if (!existing) {
       const row = {
         id: d.newId(), studentId: u.id, challengeId: c.id, actionId: action.id, note: fields.note, links: fields.links, status: fields.status, feedback: null,
@@ -142,7 +149,8 @@ export function createSubmissionsDemo(d) {
     const phase = challengePhaseOf(today, c.startsOn, c.endsOn);
     if (phase === 'upcoming') throw Errors.conflict('challenge_not_started', 'Este desafio ainda não começou.');
     if (phase === 'active') return;
-    const grace = Boolean(c.requiresValidation) && Boolean(existing) && !checkinWindow(c, today).closed;
+    // Rascunho conta como envio NOVO (ainda não foi mandado): só no período.
+    const grace = Boolean(c.requiresValidation) && Boolean(existing) && existing.status !== 'draft' && !checkinWindow(c, today).closed;
     if (!grace) throw Errors.conflict('challenge_ended', 'Este desafio já terminou.');
   }
 
@@ -171,6 +179,10 @@ export function createSubmissionsDemo(d) {
     assertEditable(u, c, existing);
     const note = input.note !== undefined ? input.note : (existing?.note ?? null);
     const links = input.links !== undefined ? input.links : (existing?.links ?? []);
+    // D6: evidência obrigatória = pelo menos um texto, um link ou um arquivo já anexado ao envio.
+    if (c.evidenceRequired && !note && links.length === 0 && (existing ? filesOf(existing.id).length : 0) === 0) {
+      throw fieldError('evidence', EVIDENCE_REQUIRED_MESSAGE);
+    }
     // Ação já feita (marcada antes de a mentora ligar a validação) ou desafio sem validação: evidência validada na hora.
     if (!c.requiresValidation || done) {
       upsert(u, c, action, existing, { note, links, status: 'validated' });
@@ -196,13 +208,17 @@ export function createSubmissionsDemo(d) {
   }
 
   /**
-   * "Marcar como feita" num desafio COM validação e ação ainda não feita (chamado por mock-growth.js): vira um envio aguardando
-   * (sem evidência; a aluna pode completar depois). Já aguardando: nada muda. Devolvido: marcar de novo reenvia a mesma evidência.
+   * "Marcar como feita" com a ação ainda não feita, num desafio COM validação, com evidência obrigatória ou com rascunho (chamado
+   * por mock-growth.js): vira o envio (aguardando, ou feito na hora sem validação). Já aguardando: nada muda. Devolvido: marcar de
+   * novo reenvia a mesma evidência. Rascunho: manda. Evidência obrigatória sem nada: 400 `evidence`.
    */
   function markViaDone(u, c, action) {
     if (findSubmission(u.id, action.id)?.status === 'pending') return detail(u, c);
     return submitCore(u, c, action, {});
   }
+
+  /** A aluna tem um rascunho (só arquivos, ainda não mandado) para esta ação? */
+  const hasDraft = (u, action) => findSubmission(u.id, action.id)?.status === 'draft';
 
   /** Desmarcar: ação validada pela equipe é definitiva. */
   function assertNotFinal(u, c, action) {
@@ -221,19 +237,20 @@ export function createSubmissionsDemo(d) {
     const image = d.journey().checkImage(b.kind, b.dataUrl);
     if (image.error) throw fieldError('dataUrl', image.error);
     const { c, action } = manualAction(u, challengeId, actionId);
-    const row = findSubmission(u.id, action.id);
-    if (!row) throw Errors.conflict('no_submission', 'Envie a evidência (texto ou link) antes de anexar arquivos.');
-    if (isFinal(row, c)) throw Errors.conflict('submission_final', FINAL);
-    assertEditable(u, c, row);
-    if (filesOf(row.id).length >= SUBMISSION_LIMITS.files) throw Errors.conflict('file_limit', `Cada envio aceita até ${SUBMISSION_LIMITS.files} arquivos.`);
+    const existing = findSubmission(u.id, action.id);
+    if (isFinal(existing, c)) throw Errors.conflict('submission_final', FINAL);
+    assertEditable(u, c, existing);
+    if (existing && filesOf(existing.id).length >= SUBMISSION_LIMITS.files) throw Errors.conflict('file_limit', `Cada envio aceita até ${SUBMISSION_LIMITS.files} arquivos.`);
     const journey = d.journey();
     if (journey.usedBytes(u.id) + image.sizeBytes > journey.storageLimit) {
       throw Errors.conflict('storage_full', 'O espaço da demonstração (3 MB, só neste navegador) acabou. Remova arquivos para enviar novos.');
     }
+    // D6: sem envio ainda, o primeiro arquivo cria um RASCUNHO (só a aluna vê; sem aviso, sem XP, sem contar a ação).
+    const row = existing ?? upsert(u, c, action, null, { note: null, links: [], status: 'draft' });
     const at = d.stamp();
     files().push({ id: d.newId(), submissionId: row.id, studentId: u.id, kind: b.kind, mime: image.mime, name, sizeBytes: image.sizeBytes, dataUrl: b.dataUrl, createdAt: at });
-    // Conteúdo mudou: nova versão (a avaliação da equipe não vale sobre o que ela não viu).
-    Object.assign(row, { version: row.version + 1, updatedAt: at });
+    // Conteúdo mudou: nova versão (a avaliação da equipe não vale sobre o que ela não viu). Rascunho recém-criado fica na 1.
+    if (existing) Object.assign(row, { version: row.version + 1, updatedAt: at });
     return { status: 201, body: submissionDto(row) };
   }
 
@@ -265,6 +282,8 @@ export function createSubmissionsDemo(d) {
 
   const ownedChallenges = () => new Map(db().challenges.filter((c) => c.mentoraId === mentora()?.id).map((c) => [c.id, c]));
   const isStudent = (id) => db().users.some((u) => u.id === id && u.role === 'user');
+  /** Envio que a mentora/equipe enxerga: de uma aluna e já mandado (rascunho nunca aparece: fila, contagens, leitura, arquivos). */
+  const reviewable = (s) => s.status !== 'draft' && isStudent(s.studentId);
 
   function mentoraRowDto(s, c) {
     const action = c.actions.find((a) => a.id === s.actionId);
@@ -279,7 +298,7 @@ export function createSubmissionsDemo(d) {
     const query = readQuery(searchParams, { challengeId: 'uuid', studentId: 'uuid', status: { enum: STATUSES, message: 'Situação inválida.' }, ...d.PAGING }, { ...d.PAGING_DEFAULTS });
     const owned = ownedChallenges();
     const rows = submissions()
-      .filter((s) => owned.has(s.challengeId) && isStudent(s.studentId))
+      .filter((s) => owned.has(s.challengeId) && reviewable(s))
       .filter((s) => !query.challengeId || s.challengeId === query.challengeId)
       .filter((s) => !query.studentId || s.studentId === query.studentId)
       .filter((s) => !query.status || s.status === query.status)
@@ -294,7 +313,7 @@ export function createSubmissionsDemo(d) {
   function ownedSubmission(rawId) {
     const id = parseId(rawId, 'Envio não encontrado.');
     const owned = ownedChallenges();
-    const row = submissions().find((s) => s.id === id && owned.has(s.challengeId) && isStudent(s.studentId));
+    const row = submissions().find((s) => s.id === id && owned.has(s.challengeId) && reviewable(s));
     if (!row) throw Errors.notFound('Envio não encontrado.');
     return { row, c: owned.get(row.challengeId) };
   }
@@ -374,7 +393,7 @@ export function createSubmissionsDemo(d) {
     const owned = ownedChallenges();
     const file = files().find((f) => f.id === fileId && isStudent(f.studentId));
     const row = file ? submissions().find((s) => s.id === file.submissionId) : null;
-    if (!file || !row || !owned.has(row.challengeId)) throw Errors.notFound('Arquivo não encontrado.');
+    if (!file || !row || !owned.has(row.challengeId) || row.status === 'draft') throw Errors.notFound('Arquivo não encontrado.');
     return d.journey().fileResponse(file);
   }
 
@@ -399,5 +418,5 @@ export function createSubmissionsDemo(d) {
     ['GET', new RegExp(`^mentora/submission-files/${SEG}$`), (m, q) => downloadMentora(m[1], q)],
   ];
 
-  return { routes, submissionFor, markViaDone, assertNotFinal, pendingByChallenge };
+  return { routes, submissionFor, markViaDone, hasDraft, assertNotFinal, pendingByChallenge };
 }

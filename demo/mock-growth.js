@@ -178,8 +178,13 @@ export function createGrowthDemo(d) {
     return result;
   }
 
-  /** Ajustes D3 e D5: validação da equipe e check-in personalizado (desafios antigos: sem validação, sem pergunta, nada obrigatório). */
-  const challengeSettings = (c) => ({ requiresValidation: Boolean(c.requiresValidation), checkinPrompt: c.checkinPrompt ?? null, checkinRequires: [...(c.checkinRequires ?? [])] });
+  /**
+   * Ajustes D3, D5 e D6: validação da equipe, check-in personalizado e evidência obrigatória (desafios antigos: sem validação, sem
+   * pergunta, nada obrigatório; `evidenceRequired` ausente nos dados salvos = false, preenchido na leitura).
+   */
+  const challengeSettings = (c) => ({
+    requiresValidation: Boolean(c.requiresValidation), evidenceRequired: Boolean(c.evidenceRequired), checkinPrompt: c.checkinPrompt ?? null, checkinRequires: [...(c.checkinRequires ?? [])],
+  });
 
   const growthField = (r) => (r.achievements.length || r.challenges.length ? { growth: { achievements: r.achievements.map((a) => ({ id: a.id, title: a.title })), challenges: r.challenges.map((c) => ({ id: c.id, title: c.title })) } } : {});
   const xpField = (xp) => (xp > 0 ? { xpAwarded: xp } : {});
@@ -348,8 +353,9 @@ export function createGrowthDemo(d) {
     if (action.kind !== 'manual') throw Errors.conflict('action_automatic', 'Esta ação é calculada sozinha, a partir do que você registra no Hub.');
     // Ajuste D3: com validação da equipe, marcar uma ação ainda não feita vira um envio "aguardando validação" (sem XP);
     // desmarcar uma ação validada pela equipe não é possível (409 submission_final).
+    // D6: com evidência obrigatória (ou com um rascunho de envio), o atalho também passa pelo envio (400 `evidence` sem nada).
     const already = db().challengeProgress.some((p) => p.userId === u.id && p.actionId === actionId);
-    if (done && c.requiresValidation && !already) return d.submissions().markViaDone(u, c, action);
+    if (done && !already && (c.requiresValidation || c.evidenceRequired || d.submissions().hasDraft(u, action))) return d.submissions().markViaDone(u, c, action);
     if (!done) d.submissions().assertNotFinal(u, c, action);
     return manualDone(u, c, action, done);
   }
@@ -673,14 +679,18 @@ export function createGrowthDemo(d) {
     return id;
   }
 
-  // ---- ajustes D3 e D5: validação da equipe, pergunta e obrigatórios do check-in
-  const SETTINGS_KEYS = ['requiresValidation', 'checkinPrompt', 'checkinRequires'];
+  // ---- ajustes D3, D5 e D6: validação da equipe, pergunta e obrigatórios do check-in, evidência obrigatória
+  const SETTINGS_KEYS = ['requiresValidation', 'evidenceRequired', 'checkinPrompt', 'checkinRequires'];
 
   function readSettings(b, issues) {
     const out = {};
     if (Object.hasOwn(b, 'requiresValidation')) {
       if (typeof b.requiresValidation === 'boolean') out.requiresValidation = b.requiresValidation;
       else issues.add('requiresValidation', 'Informe se os pontos dependem da validação da equipe.');
+    }
+    if (Object.hasOwn(b, 'evidenceRequired')) {
+      if (typeof b.evidenceRequired === 'boolean') out.evidenceRequired = b.evidenceRequired;
+      else issues.add('evidenceRequired', 'Informe se a evidência é obrigatória.');
     }
     if (Object.hasOwn(b, 'checkinPrompt')) {
       const value = b.checkinPrompt;
@@ -730,8 +740,8 @@ export function createGrowthDemo(d) {
     const classNames = Object.hasOwn(b, 'classNames') ? readClassNames(b.classNames, issues) : [];
     const actions = Object.hasOwn(b, 'actions') ? readActions(b.actions, issues) : [];
     const achievementId = assertAchievementOwned(m, b.achievementId ?? null, issues);
-    // Ajuste D3: desafio novo nasce com "pontos só depois da validação da equipe" ligado.
-    const settings = { requiresValidation: true, checkinPrompt: null, checkinRequires: [], ...readSettings(b, issues) };
+    // Ajuste D3: desafio novo nasce com "pontos só depois da validação da equipe" ligado; D6: evidência obrigatória desligada.
+    const settings = { requiresValidation: true, evidenceRequired: false, checkinPrompt: null, checkinRequires: [], ...readSettings(b, issues) };
     issues.throwIfAny();
     const c = {
       id: d.newId(), mentoraId: m.id, title, description: desc, durationDays, rewardXp, achievementId, status: 'draft', startsOn, endsOn: endsOnFor(startsOn, durationDays),

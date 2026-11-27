@@ -74,11 +74,14 @@ function actionRow(n, action) {
 }
 
 /**
- * Ajustes de 26/11: "Pontos só depois da validação da equipe" (ligado por padrão nos desafios novos) e o check-in
+ * Ajustes de 26/11: "Pontos só depois da validação da equipe" (ligado por padrão nos desafios novos), "Evidência
+ * obrigatória para enviar" (Prompt 6, desligada por padrão) e o check-in
  * personalizado (pergunta e o que é obrigatório ao marcar "Cumpri o dia"). Valem também para desafios já publicados.
  */
 function settingsSection(uid, current) {
   const requiresValidation = current ? current.requiresValidation === true : true;
+  // Prompt 6 (D6): desligada por padrão, inclusive nos desafios novos.
+  const evidenceRequired = current?.evidenceRequired === true;
   const requires = new Set(normalizeRequires(current?.checkinRequires));
   return html`<div class="adj-editor-section">
     <h3 class="mg-section-title">Validação e check-in</h3>
@@ -89,6 +92,14 @@ function settingsSection(uid, current) {
       </label>
       <p class="field-hint" id="${uid}-validation-hint">Nas ações que a aluna marca, ela envia uma evidência (texto, links ou fotos) e o XP só entra quando alguém da equipe validar em Validações. Desligado, a ação conta na hora e a evidência é opcional.</p>
       <p class="field-error" id="${uid}-validation-error" role="alert"></p>
+    </div>
+    <div class="field field-check">
+      <label class="check-row" for="${uid}-evidence">
+        <input${attrs({ type: 'checkbox', id: `${uid}-evidence`, name: 'evidenceRequired', class: 'check-input', checked: evidenceRequired, 'aria-describedby': `${uid}-evidence-hint ${uid}-evidence-error` })}>
+        <span><strong>Evidência obrigatória para enviar</strong></span>
+      </label>
+      <p class="field-hint" id="${uid}-evidence-hint">Ligada, a aluna só consegue mandar cada ação com pelo menos um texto, um link ou uma foto ou PDF (com ou sem validação). Desligada, a evidência é opcional.</p>
+      <p class="field-error" id="${uid}-evidence-error" role="alert"></p>
     </div>
     ${field({ id: `${uid}-prompt`, label: 'Pergunta do check-in', name: 'checkinPrompt', maxlength: CHECKIN_PROMPT_MAX, value: current?.checkinPrompt ?? '', hint: `Opcional, até ${CHECKIN_PROMPT_MAX} caracteres. Ex.: "Quantas conversas você abriu hoje?". Sem pergunta, a aluna vê "${DEFAULT_CHECKIN_PROMPT}".`, extra: { placeholder: DEFAULT_CHECKIN_PROMPT } })}
     <fieldset class="field adj-fieldset" aria-describedby="${uid}-requires-hint ${uid}-requires-error">
@@ -308,6 +319,7 @@ export function openChallengeEditor({ api, challenge = null, classes = [], achie
       const prompt = (form.elements.namedItem('checkinPrompt')?.value ?? '').trim();
       return {
         requiresValidation: dialog.querySelector(`#${uid}-validation`)?.checked === true,
+        evidenceRequired: dialog.querySelector(`#${uid}-evidence`)?.checked === true,
         checkinPrompt: prompt || null,
         checkinRequires: [...dialog.querySelectorAll('[data-require]')].filter((box) => box.checked).map((box) => box.dataset.require),
       };

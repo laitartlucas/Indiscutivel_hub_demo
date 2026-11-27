@@ -17,16 +17,41 @@ export const SUBMISSION_STATUS = Object.freeze({
   rejected: { label: 'Devolvida', short: 'Devolvida', icon: 'alert', tone: 'bad' },
 });
 
+/**
+ * Rascunho (Prompt 6, D6): arquivos anexados antes de mandar a ação. Só a aluna vê; não entra na fila da equipe nem nos
+ * filtros de Validações (por isso fica fora de SUBMISSION_STATUS).
+ */
+export const DRAFT_STATUS = Object.freeze({ label: 'Rascunho — ainda não enviado', short: 'Rascunho', icon: 'edit', tone: 'muted' });
+
 const STATUS_ALIASES = { approved: 'validated', valid: 'validated', returned: 'rejected', denied: 'rejected' };
 
-/** Situação conhecida ('pending' | 'validated' | 'rejected') ou null. */
+/** Situação conhecida ('pending' | 'validated' | 'rejected' | 'draft') ou null. */
 export function submissionStatus(submission) {
   const raw = typeof submission?.status === 'string' ? submission.status : '';
+  if (raw === 'draft') return 'draft';
   const key = Object.hasOwn(STATUS_ALIASES, raw) ? STATUS_ALIASES[raw] : raw;
   return Object.hasOwn(SUBMISSION_STATUS, key) ? key : null;
 }
 
-export const statusMeta = (status) => SUBMISSION_STATUS[status] ?? null;
+export const statusMeta = (status) => (status === 'draft' ? DRAFT_STATUS : (SUBMISSION_STATUS[status] ?? null));
+
+// ---------------------------------------------------------------- evidência obrigatória (D6)
+
+/** Mensagem do servidor (400, campo `evidence`) quando o desafio pede evidência e nada foi preenchido nem anexado. */
+export const EVIDENCE_REQUIRED_MESSAGE = 'Este desafio pede uma evidência: escreva um texto, coloque um link ou anexe uma foto ou PDF.';
+/** Aviso no diálogo da aluna. */
+export const EVIDENCE_REQUIRED_NOTICE = 'Este desafio pede pelo menos um texto, link ou arquivo.';
+
+export const evidenceRequired = (challenge) => challenge?.evidenceRequired === true;
+
+/** Há alguma evidência? Texto (sem espaços), pelo menos um link (texto do campo ou lista) ou pelo menos um arquivo. */
+export function hasEvidence({ note = '', links = [], files = 0 } = {}) {
+  const linkList = Array.isArray(links) ? links.filter((l) => typeof l === 'string' && l.trim()) : splitLinks(links);
+  return String(note ?? '').trim().length > 0 || linkList.length > 0 || (Number(files) || 0) > 0;
+}
+
+/** Erro do envio quando o desafio pede evidência e não há nada (como o servidor); null quando pode mandar. */
+export const evidenceError = (challenge, content) => (evidenceRequired(challenge) && !hasEvidence(content) ? EVIDENCE_REQUIRED_MESSAGE : null);
 
 export function noteError(value) {
   const text = String(value ?? '').trim();
@@ -72,6 +97,7 @@ export function evidenceState(challenge, action, today = todayInBrasilia()) {
   if (!inPeriod && !grace) return closed;
   // Ação já contada antes da validação existir (ou marcada num desafio sem validação): nada a validar.
   if (action.done && !status) return challenge.requiresValidation ? closed : { canSend: true, label: 'Anexar evidência', locked: false };
+  if (status === 'draft') return { canSend: true, label: 'Continuar envio', locked: false };
   if (status === 'rejected') return { canSend: true, label: 'Corrigir e reenviar', locked: false };
   if (status === 'pending' || status === 'validated') return { canSend: true, label: 'Editar evidência', locked: false };
   if (challenge.requiresValidation) return { canSend: true, label: 'Enviar para validação', locked: false };
@@ -80,10 +106,19 @@ export function evidenceState(challenge, action, today = todayInBrasilia()) {
 
 /** Frase curta que explica a regra do desafio para a aluna. */
 export function validationRuleText(challenge) {
-  return challenge?.requiresValidation
-    ? 'Neste desafio, os pontos de cada ação entram depois que a equipe validar a evidência que você enviar.'
+  const required = evidenceRequired(challenge);
+  if (challenge?.requiresValidation) {
+    return required
+      ? 'Neste desafio, cada ação pede uma evidência (pelo menos um texto, link ou arquivo) e os pontos entram depois que a equipe validar.'
+      : 'Neste desafio, os pontos de cada ação entram depois que a equipe validar a evidência que você enviar.';
+  }
+  return required
+    ? 'Neste desafio, cada ação conta quando você envia uma evidência: pelo menos um texto, link ou arquivo.'
     : 'Marque as ações que fizer. Se quiser, envie uma evidência (texto, links ou fotos) para a sua mentora ver.';
 }
+
+/** A ação manual tem caixa "Marcar como feita" direta? Não quando passa por validação ou pede evidência. */
+export const directCheckbox = (challenge, action) => !!action && !action.automatic && !challenge?.requiresValidation && !evidenceRequired(challenge);
 
 // ---------------------------------------------------------------- tela "Validações" (mentora)
 
@@ -112,7 +147,11 @@ export function validationsHash({ challengeId = '', studentId = '', status = 'pe
 }
 
 /** Linha da lista com o mínimo para desenhar (id e situação conhecida); o resto cai em textos vazios. */
-export const isSubmissionRow = (row) => !!row && typeof row === 'object' && typeof row.id === 'string' && submissionStatus(row) !== null;
+export const isSubmissionRow = (row) => {
+  const status = !!row && typeof row === 'object' && typeof row.id === 'string' ? submissionStatus(row) : null;
+  // Rascunho nunca aparece para a equipe (o servidor já não manda; aqui é só defesa).
+  return status !== null && status !== 'draft';
+};
 
 // ---------------------------------------------------------------- erros amigáveis
 
@@ -134,6 +173,8 @@ export function submissionErrorMessage(error) {
     if (error.status === 413) return 'O arquivo é grande demais para enviar.';
     const fileProblem = error.errors?.find((e) => e.field === 'dataUrl')?.message;
     if (error.status === 400 && fileProblem) return fileProblem;
+    const evidenceProblem = error.errors?.find((e) => e.field === 'evidence')?.message;
+    if (error.status === 400 && evidenceProblem) return evidenceProblem;
   }
   return describeError(error);
 }

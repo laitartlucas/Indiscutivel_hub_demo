@@ -53,6 +53,8 @@
 .adj-status--pending { background: var(--gold-100); color: var(--gold-700t); }
 .adj-status--validated { background: var(--green-100); color: var(--success-ink); }
 .adj-status--rejected { background: var(--wine-100); color: var(--wine); }
+/* Rascunho (D6): tracejado e neutro, com texto que pode quebrar linha em telas estreitas (320px). */
+.adj-status--draft { background: var(--paper-2); color: var(--brown); border: 1px dashed var(--line-strong); white-space: normal; line-height: 1.3; padding-block: 3px; }
 .adj-ev-when { margin: 0; font-size: var(--fs-caption); color: var(--ink-muted); }
 .adj-ev-note { margin: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-muted); }
 .adj-ev-feedback { margin: 0; }
