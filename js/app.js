@@ -4,9 +4,9 @@ import { focusHeading, mount } from './lib/dom.js';
 import { html } from './lib/html.js';
 import { parsePath, redirectTarget, resolveRoute } from './lib/router-core.js';
 import { createSession } from './lib/session.js';
-import { loadAccount, resetAccount } from './lib/account.js';
-import { loadFunnels, resetFunnels } from './lib/pipeline-config.js';
-import { loadSources, resetSources } from './lib/sources.js';
+import { loadAccount, primeAccount, resetAccount } from './lib/account.js';
+import { loadFunnels, primeFunnels, resetFunnels } from './lib/pipeline-config.js';
+import { loadSources, primeSources, resetSources } from './lib/sources.js';
 import { configureTasksBadge, resetTasksBadge } from './lib/tasks-badge.js';
 import { configureNotifications, resetNotifications } from './lib/notifications.js';
 import { button } from './ui/components.js';
@@ -26,9 +26,17 @@ const root = document.getElementById('app');
 const api = createApi({ onUnauthorized: () => session.expire(), onXp: announceXp });
 // Antes da primeira tela autenticada: foto, preferências (fuso, página inicial) e, para a aluna, funis e origens.
 const session = createSession(api, {
-  beforeReady: (user) => {
+  beforeReady: (user, boot) => {
     if (user.mustChangePassword) return undefined;
     preloadViewFor(user);
+    // O que veio com /auth/me?boot=1 já vale como a leitura desta sessão (os load* abaixo devolvem na hora).
+    if (boot) {
+      primeAccount(boot.profile ?? null, boot.preferences ?? null);
+      if (user.role === 'user') {
+        if (boot.funnels) primeFunnels(boot.funnels.funnels);
+        if (boot.sources) primeSources(boot.sources.sources);
+      }
+    }
     const jobs = [loadAccount(api)];
     if (user.role === 'user') jobs.push(loadFunnels(api), loadSources(api));
     return Promise.all(jobs);
@@ -59,14 +67,16 @@ session.subscribe((state) => {
  * na primeira carga). Depois que a tela fica pronta, as telas do menu são buscadas em segundo plano (prefetchMenuViews),
  * então a troca de tela continua imediata. O módulo carregado fica guardado: a tela renderiza síncrona dali em diante.
  */
-function lazyView(path, name) {
+function lazyView(path, name, loader) {
+  // `loader` traz o import() com o caminho escrito por extenso: o empacotador (npm run build:web) só divide em pedaços o que
+  // ele enxerga como texto fixo. Sem empacotador (desenvolvimento e demonstração) é o mesmo import(path).
   const entry = {
     lazy: true,
     ready: null,
     pending: null,
     load() {
       if (!entry.pending) preloadModuleDeps(path);
-      entry.pending ??= import(path).then(
+      entry.pending ??= (loader ? loader() : import(path)).then(
         (module) => (entry.ready = module[name]),
         (error) => {
           entry.pending = null; // tenta de novo na próxima vez (rede instável)
@@ -112,60 +122,60 @@ const VIEWS = {
   loading: { render: renderLoading, title: 'Carregando' },
   login: { render: renderLogin, title: 'Entrar' },
   loginMentora: { render: (ctx) => renderLogin({ ...ctx, variant: 'mentora' }), title: 'Entrar — mentoria' },
-  firstAccess: { render: lazyView('./views/first-access.js', 'renderFirstAccess'), title: 'Primeiro acesso' },
-  recover: { render: lazyView('./views/recover.js', 'renderRecover'), title: 'Esqueci minha senha' },
-  reset: { render: lazyView('./views/reset.js', 'renderReset'), title: 'Redefinir senha' },
-  terms: { render: lazyView('./views/legal.js', 'renderTerms'), title: 'Termos de uso' },
-  privacy: { render: lazyView('./views/legal.js', 'renderPrivacy'), title: 'Política de privacidade' },
-  activated: { render: lazyView('./views/activated.js', 'renderActivated'), title: 'Acesso ativado' },
-  changePassword: { render: lazyView('./views/change-password.js', 'renderChangePassword'), title: 'Defina uma nova senha' },
-  activate: { render: lazyView('./views/activate.js', 'renderActivate'), title: 'Ativar conta' },
-  home: { render: lazyView('./views/home.js', 'renderHome'), title: 'Painel' },
-  mentoraHome: { render: lazyView('./views/mentora-home.js', 'renderMentoraHome'), title: 'Painel' },
-  students: { render: lazyView('./views/students.js', 'renderStudents'), title: 'Minhas alunas' },
-  studentProfile: { render: lazyView('./views/student-profile.js', 'renderStudentProfile'), title: 'Aluna' },
-  profile: { render: lazyView('./views/profile.js', 'renderProfile'), title: 'Meu perfil' },
-  products: { render: lazyView('./views/products.js', 'renderProducts'), title: 'Produtos' },
-  commercialOverview: { render: lazyView('./views/commercial-overview.js', 'renderCommercialOverview'), title: 'Comercial' },
-  contacts: { render: lazyView('./views/contacts.js', 'renderContacts'), title: 'Contatos' },
-  contactDetail: { render: lazyView('./views/contact-detail.js', 'renderContactDetail'), title: 'Contato' },
-  pipeline: { render: lazyView('./views/pipeline.js', 'renderPipeline'), title: 'Pipeline' },
-  opportunityDetail: { render: lazyView('./views/opportunity-detail.js', 'renderOpportunityDetail'), title: 'Oportunidade' },
-  activities: { render: lazyView('./views/commercial-activities.js', 'renderCommercialActivities'), title: 'Atividades' },
-  sales: { render: lazyView('./views/sales.js', 'renderSales'), title: 'Vendas' },
-  saleDetail: { render: lazyView('./views/sale-detail.js', 'renderSaleDetail'), title: 'Venda' },
-  receivables: { render: lazyView('./views/receivables.js', 'renderReceivables'), title: 'A receber' },
-  marketingOverview: { render: lazyView('./views/marketing-overview.js', 'renderMarketingOverview'), title: 'Marketing' },
-  campaigns: { render: lazyView('./views/campaigns.js', 'renderCampaigns'), title: 'Campanhas' },
-  campaignDetail: { render: lazyView('./views/campaign-detail.js', 'renderCampaignDetail'), title: 'Campanha' },
-  marketingSpend: { render: lazyView('./views/marketing-spend.js', 'renderMarketingSpend'), title: 'Investimentos' },
-  instagram: { render: lazyView('./views/instagram.js', 'renderInstagram'), title: 'Instagram' },
-  settings: { render: lazyView('./views/settings.js', 'renderSettings'), title: 'Configurações' },
-  settingsMentora: { render: lazyView('./views/settings-mentora.js', 'renderSettingsMentora'), title: 'Configurações' },
-  accountPassword: { render: lazyView('./views/account-password.js', 'renderAccountPassword'), title: 'Alterar senha' },
-  tasks: { render: lazyView('./views/tasks.js', 'renderTasks'), title: 'Tarefas' },
-  help: { render: lazyView('./views/help.js', 'renderHelp'), title: 'Central de ajuda' },
-  notifications: { render: lazyView('./views/notifications.js', 'renderNotifications'), title: 'Notificações' },
-  calendar: { render: lazyView('./views/calendar.js', 'renderCalendar'), title: 'Calendário' },
-  goals: { render: lazyView('./views/goals.js', 'renderGoals'), title: 'Metas' },
-  revenue: { render: lazyView('./views/revenue.js', 'renderRevenue'), title: 'Meu faturamento' },
-  progress: { render: lazyView('./views/progress.js', 'renderProgress'), title: 'Meu progresso' },
-  ranking: { render: lazyView('./views/ranking.js', 'renderRanking'), title: 'Evolução da comunidade' },
-  reports: { render: lazyView('./views/reports.js', 'renderReports'), title: 'Relatórios' },
-  achievements: { render: lazyView('./views/achievements.js', 'renderAchievements'), title: 'Conquistas' },
-  challenges: { render: lazyView('./views/challenges.js', 'renderChallenges'), title: 'Desafios' },
-  challengeDetail: { render: lazyView('./views/challenge-detail.js', 'renderChallengeDetail'), title: 'Desafio' },
-  mentoraAchievements: { render: lazyView('./views/mentora-achievements.js', 'renderMentoraAchievements'), title: 'Conquistas' },
-  mentoraChallenges: { render: lazyView('./views/mentora-challenges.js', 'renderMentoraChallenges'), title: 'Desafios' },
-  mentoraChallengeDetail: { render: lazyView('./views/mentora-challenge-detail.js', 'renderMentoraChallengeDetail'), title: 'Desafio' },
-  mentoraCheckins: { render: lazyView('./views/mentora-checkins.js', 'renderMentoraCheckins'), title: 'Check-ins' },
-  mentoraValidations: { render: lazyView('./views/mentora-validations.js', 'renderMentoraValidations'), title: 'Validações' },
-  followup: { render: lazyView('./views/followup.js', 'renderFollowup'), title: 'Acompanhamento' },
-  mentoraRevenue: { render: lazyView('./views/mentora-revenue.js', 'renderMentoraRevenue'), title: 'Faturamento das alunas' },
-  mentoraReports: { render: lazyView('./views/mentora-reports.js', 'renderMentoraReports'), title: 'Relatórios da mentoria' },
-  team: { render: lazyView('./views/team.js', 'renderTeam'), title: 'Equipe' },
-  permissions: { render: lazyView('./views/permissions.js', 'renderPermissions'), title: 'Permissões' },
-  styleguide: { render: lazyView('./views/styleguide.js', 'renderStyleguide'), title: 'Guia de componentes' },
+  firstAccess: { render: lazyView('./views/first-access.js', 'renderFirstAccess', () => import('./views/first-access.js')), title: 'Primeiro acesso' },
+  recover: { render: lazyView('./views/recover.js', 'renderRecover', () => import('./views/recover.js')), title: 'Esqueci minha senha' },
+  reset: { render: lazyView('./views/reset.js', 'renderReset', () => import('./views/reset.js')), title: 'Redefinir senha' },
+  terms: { render: lazyView('./views/legal.js', 'renderTerms', () => import('./views/legal.js')), title: 'Termos de uso' },
+  privacy: { render: lazyView('./views/legal.js', 'renderPrivacy', () => import('./views/legal.js')), title: 'Política de privacidade' },
+  activated: { render: lazyView('./views/activated.js', 'renderActivated', () => import('./views/activated.js')), title: 'Acesso ativado' },
+  changePassword: { render: lazyView('./views/change-password.js', 'renderChangePassword', () => import('./views/change-password.js')), title: 'Defina uma nova senha' },
+  activate: { render: lazyView('./views/activate.js', 'renderActivate', () => import('./views/activate.js')), title: 'Ativar conta' },
+  home: { render: lazyView('./views/home.js', 'renderHome', () => import('./views/home.js')), title: 'Painel' },
+  mentoraHome: { render: lazyView('./views/mentora-home.js', 'renderMentoraHome', () => import('./views/mentora-home.js')), title: 'Painel' },
+  students: { render: lazyView('./views/students.js', 'renderStudents', () => import('./views/students.js')), title: 'Minhas alunas' },
+  studentProfile: { render: lazyView('./views/student-profile.js', 'renderStudentProfile', () => import('./views/student-profile.js')), title: 'Aluna' },
+  profile: { render: lazyView('./views/profile.js', 'renderProfile', () => import('./views/profile.js')), title: 'Meu perfil' },
+  products: { render: lazyView('./views/products.js', 'renderProducts', () => import('./views/products.js')), title: 'Produtos' },
+  commercialOverview: { render: lazyView('./views/commercial-overview.js', 'renderCommercialOverview', () => import('./views/commercial-overview.js')), title: 'Comercial' },
+  contacts: { render: lazyView('./views/contacts.js', 'renderContacts', () => import('./views/contacts.js')), title: 'Contatos' },
+  contactDetail: { render: lazyView('./views/contact-detail.js', 'renderContactDetail', () => import('./views/contact-detail.js')), title: 'Contato' },
+  pipeline: { render: lazyView('./views/pipeline.js', 'renderPipeline', () => import('./views/pipeline.js')), title: 'Pipeline' },
+  opportunityDetail: { render: lazyView('./views/opportunity-detail.js', 'renderOpportunityDetail', () => import('./views/opportunity-detail.js')), title: 'Oportunidade' },
+  activities: { render: lazyView('./views/commercial-activities.js', 'renderCommercialActivities', () => import('./views/commercial-activities.js')), title: 'Atividades' },
+  sales: { render: lazyView('./views/sales.js', 'renderSales', () => import('./views/sales.js')), title: 'Vendas' },
+  saleDetail: { render: lazyView('./views/sale-detail.js', 'renderSaleDetail', () => import('./views/sale-detail.js')), title: 'Venda' },
+  receivables: { render: lazyView('./views/receivables.js', 'renderReceivables', () => import('./views/receivables.js')), title: 'A receber' },
+  marketingOverview: { render: lazyView('./views/marketing-overview.js', 'renderMarketingOverview', () => import('./views/marketing-overview.js')), title: 'Marketing' },
+  campaigns: { render: lazyView('./views/campaigns.js', 'renderCampaigns', () => import('./views/campaigns.js')), title: 'Campanhas' },
+  campaignDetail: { render: lazyView('./views/campaign-detail.js', 'renderCampaignDetail', () => import('./views/campaign-detail.js')), title: 'Campanha' },
+  marketingSpend: { render: lazyView('./views/marketing-spend.js', 'renderMarketingSpend', () => import('./views/marketing-spend.js')), title: 'Investimentos' },
+  instagram: { render: lazyView('./views/instagram.js', 'renderInstagram', () => import('./views/instagram.js')), title: 'Instagram' },
+  settings: { render: lazyView('./views/settings.js', 'renderSettings', () => import('./views/settings.js')), title: 'Configurações' },
+  settingsMentora: { render: lazyView('./views/settings-mentora.js', 'renderSettingsMentora', () => import('./views/settings-mentora.js')), title: 'Configurações' },
+  accountPassword: { render: lazyView('./views/account-password.js', 'renderAccountPassword', () => import('./views/account-password.js')), title: 'Alterar senha' },
+  tasks: { render: lazyView('./views/tasks.js', 'renderTasks', () => import('./views/tasks.js')), title: 'Tarefas' },
+  help: { render: lazyView('./views/help.js', 'renderHelp', () => import('./views/help.js')), title: 'Central de ajuda' },
+  notifications: { render: lazyView('./views/notifications.js', 'renderNotifications', () => import('./views/notifications.js')), title: 'Notificações' },
+  calendar: { render: lazyView('./views/calendar.js', 'renderCalendar', () => import('./views/calendar.js')), title: 'Calendário' },
+  goals: { render: lazyView('./views/goals.js', 'renderGoals', () => import('./views/goals.js')), title: 'Metas' },
+  revenue: { render: lazyView('./views/revenue.js', 'renderRevenue', () => import('./views/revenue.js')), title: 'Meu faturamento' },
+  progress: { render: lazyView('./views/progress.js', 'renderProgress', () => import('./views/progress.js')), title: 'Meu progresso' },
+  ranking: { render: lazyView('./views/ranking.js', 'renderRanking', () => import('./views/ranking.js')), title: 'Evolução da comunidade' },
+  reports: { render: lazyView('./views/reports.js', 'renderReports', () => import('./views/reports.js')), title: 'Relatórios' },
+  achievements: { render: lazyView('./views/achievements.js', 'renderAchievements', () => import('./views/achievements.js')), title: 'Conquistas' },
+  challenges: { render: lazyView('./views/challenges.js', 'renderChallenges', () => import('./views/challenges.js')), title: 'Desafios' },
+  challengeDetail: { render: lazyView('./views/challenge-detail.js', 'renderChallengeDetail', () => import('./views/challenge-detail.js')), title: 'Desafio' },
+  mentoraAchievements: { render: lazyView('./views/mentora-achievements.js', 'renderMentoraAchievements', () => import('./views/mentora-achievements.js')), title: 'Conquistas' },
+  mentoraChallenges: { render: lazyView('./views/mentora-challenges.js', 'renderMentoraChallenges', () => import('./views/mentora-challenges.js')), title: 'Desafios' },
+  mentoraChallengeDetail: { render: lazyView('./views/mentora-challenge-detail.js', 'renderMentoraChallengeDetail', () => import('./views/mentora-challenge-detail.js')), title: 'Desafio' },
+  mentoraCheckins: { render: lazyView('./views/mentora-checkins.js', 'renderMentoraCheckins', () => import('./views/mentora-checkins.js')), title: 'Check-ins' },
+  mentoraValidations: { render: lazyView('./views/mentora-validations.js', 'renderMentoraValidations', () => import('./views/mentora-validations.js')), title: 'Validações' },
+  followup: { render: lazyView('./views/followup.js', 'renderFollowup', () => import('./views/followup.js')), title: 'Acompanhamento' },
+  mentoraRevenue: { render: lazyView('./views/mentora-revenue.js', 'renderMentoraRevenue', () => import('./views/mentora-revenue.js')), title: 'Faturamento das alunas' },
+  mentoraReports: { render: lazyView('./views/mentora-reports.js', 'renderMentoraReports', () => import('./views/mentora-reports.js')), title: 'Relatórios da mentoria' },
+  team: { render: lazyView('./views/team.js', 'renderTeam', () => import('./views/team.js')), title: 'Equipe' },
+  permissions: { render: lazyView('./views/permissions.js', 'renderPermissions', () => import('./views/permissions.js')), title: 'Permissões' },
+  styleguide: { render: lazyView('./views/styleguide.js', 'renderStyleguide', () => import('./views/styleguide.js')), title: 'Guia de componentes' },
   notFound: { render: renderNotFound, title: 'Página não encontrada' },
 };
 

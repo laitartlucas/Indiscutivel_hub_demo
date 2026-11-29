@@ -57,6 +57,18 @@ export function resetAccount() {
   emit();
 }
 
+/** Valores já lidos (ex.: vindos com /auth/me?boot=1): ficam como a leitura desta sessão. */
+export function primeAccount(profile, preferences) {
+  if (!profile && !preferences) return;
+  if (profile) state = { ...state, avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : null };
+  if (preferences) {
+    state = { ...state, preferences };
+    setTimezonePreference(preferences.timezone);
+  }
+  ready = Promise.resolve();
+  emit();
+}
+
 /** Lê foto e preferências uma vez. Nunca rejeita: sem elas valem os padrões e a próxima chamada tenta de novo. */
 export function loadAccount(api) {
   if (ready) return ready;

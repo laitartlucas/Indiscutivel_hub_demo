@@ -29,7 +29,7 @@ import { avatarContent, badge, button, emptyState, searchField, selectField } fr
 import { can } from '../lib/permissions.js';
 import { createListLoader } from '../ui/list-view.js';
 import { actionMenu } from '../ui/menu.js';
-import { dataTable, pager } from '../ui/table.js';
+import { bindTableEdges, dataTable, pager, syncTableEdges } from '../ui/table.js';
 import { toast } from '../ui/toast.js';
 import { copyLinkDialog, linkDatesCheck, studentDialogBody, studentPayload, studentValidators } from './student-forms.js';
 
@@ -195,6 +195,7 @@ export function renderStudents({ root, session, api, navigate }) {
   });
 
   const region = root.querySelector('#list-region');
+  const unbindEdges = bindTableEdges(region);
   const search = root.querySelector('#students-search');
   if (state.q) search.value = state.q;
   const classHost = root.querySelector('#students-class-host');
@@ -247,7 +248,8 @@ export function renderStudents({ root, session, api, navigate }) {
         return;
       }
       const { limit, offset, total } = result.page;
-      mount(region, html`${dataTable({ caption: 'Lista de alunas', columns: COLUMNS, rows, dense: true, sort: { key: state.sort, order: state.order } })}${pager({ info: pageInfo({ limit, offset, total }), total })}`);
+      mount(region, html`${dataTable({ caption: 'Lista de alunas', columns: COLUMNS, rows, dense: true, sticky: true, sort: { key: state.sort, order: state.order } })}${pager({ info: pageInfo({ limit, offset, total }), total })}`);
+      syncTableEdges(region);
       applySizes(region);
     },
   });
@@ -419,6 +421,7 @@ export function renderStudents({ root, session, api, navigate }) {
   }
 
   return () => {
+    unbindEdges();
     loader.dispose();
     scheduleSearch.cancel();
     disposeShell();

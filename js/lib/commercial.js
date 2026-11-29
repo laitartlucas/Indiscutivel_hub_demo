@@ -3,6 +3,7 @@
 import { formatMoney } from '../../shared/money.js';
 import { normalizePage } from './list-state.js';
 import { fromCents, toCents } from './pipeline-config.js';
+import { rangeLabel, rateVariation, variation } from './reports.js';
 import { shortDay, startOfDay, timeLabel } from './tasks.js';
 
 // ---------- respostas de lista ----------
@@ -224,14 +225,40 @@ export function overviewKpis(o) {
   const open = o?.open ?? { count: 0, total: '0.00', weighted: '0.00' };
   const won = o?.won ?? { count: 0, total: '0.00' };
   const lost = o?.lost ?? { count: 0, total: '0.00' };
+  const t = trendOf(o);
+  // Com tendência (campo aditivo do servidor): variação em relação ao período anterior e os 6 últimos meses no mini-gráfico.
+  // `good` diz o que é boa notícia (perder menos e fechar mais rápido também é). "Em negociação" é fotografia: sem histórico.
+  const extra = (pick, kind, good) => {
+    if (!t) return {};
+    const prev = pick(t.previous);
+    const cur = pick(o);
+    // Sem venda no período não há tempo médio: "sem base", e não uma queda de 100%.
+    const delta = cur === null ? { kind: 'none' } : kind === 'rate' ? rateVariation(cur, prev) : variation(cur, prev);
+    return { delta, good, spark: t.months.map((m) => Number(pick(m) ?? 0)), sparkLabels: t.months.map((m) => m.label) };
+  };
   return [
-    { id: 'new', label: 'Novos contatos', value: countFormat.format(o?.newContacts ?? 0), note: 'no período' },
+    { id: 'new', label: 'Novos contatos', value: countFormat.format(o?.newContacts ?? 0), note: 'no período', ...extra((x) => x?.newContacts ?? 0, 'count', 'up') },
     { id: 'open', label: 'Em negociação', value: moneyShort(open.total), note: `${plural(open.count, 'oportunidade', 'oportunidades')} · ponderado ${moneyShort(open.weighted ?? '0.00')}` },
-    { id: 'won', label: 'Ganhas', value: moneyShort(won.total), note: plural(won.count, 'venda', 'vendas'), gold: true },
-    { id: 'lost', label: 'Perdidas', value: countFormat.format(lost.count), note: lost.total && toCents(lost.total) > 0 ? moneyShort(lost.total) : 'no período' },
-    { id: 'conversion', label: 'Conversão', value: formatRate(o?.conversionRate), note: 'ganhas ÷ (ganhas + perdidas)' },
-    { id: 'cycle', label: 'Tempo médio', value: daysLabel(o?.avgDaysToClose), note: 'da abertura ao fechamento' },
+    { id: 'won', label: 'Ganhas', value: moneyShort(won.total), note: plural(won.count, 'venda', 'vendas'), gold: true, ...extra((x) => Number(x?.won?.total ?? 0), 'count', 'up') },
+    { id: 'lost', label: 'Perdidas', value: countFormat.format(lost.count), note: lost.total && toCents(lost.total) > 0 ? moneyShort(lost.total) : 'no período', ...extra((x) => x?.lost?.count ?? 0, 'count', 'down') },
+    { id: 'conversion', label: 'Conversão', value: formatRate(o?.conversionRate), note: 'ganhas ÷ (ganhas + perdidas)', ...extra((x) => x?.conversionRate ?? null, 'rate', 'up') },
+    { id: 'cycle', label: 'Tempo médio', value: daysLabel(o?.avgDaysToClose), note: 'da abertura ao fechamento', ...extra((x) => x?.avgDaysToClose ?? null, 'count', 'down') },
   ];
+}
+
+/** Tendência do resumo, só se vier no formato esperado (servidor antigo ou resposta estranha: os cartões ficam como antes). */
+function trendOf(o) {
+  const t = o?.trend;
+  if (!t || typeof t !== 'object' || !t.previous || typeof t.previous.from !== 'string' || !Array.isArray(t.months) || t.months.length < 2) return null;
+  return t;
+}
+
+/** "Comparado com 1 – 29 out 2026 (o mesmo ponto do período anterior)" ou null sem tendência. */
+export function compareCaption(o) {
+  const t = trendOf(o);
+  if (!t) return null;
+  const range = rangeLabel({ from: t.previous.from, to: t.previous.to });
+  return t.previous.partial ? `Variação em relação a ${range}, o mesmo ponto do período anterior.` : `Variação em relação a ${range}.`;
 }
 
 /** Barras "Contatos por situação": largura relativa à maior contagem (mínimo 4% quando há algo). */

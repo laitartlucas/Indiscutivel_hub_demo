@@ -92,6 +92,23 @@
 .cc-kpi:first-child { border-left: 0; }
 .cc-kpi-value { font-family: var(--font-serif); font-size: 28px; line-height: 1.05; color: var(--green-900); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cc-kpi.is-gold .cc-kpi-value { color: var(--gold-text); }
+.cc-kpis-block { display: grid; gap: 8px; margin-bottom: var(--space-5); }
+.cc-kpis-block .cc-kpis { margin-bottom: 0; }
+.cc-kpis-caption { margin: 0; font-size: 12px; color: var(--ink-muted); }
+/* Variação e mini-gráfico (ui/kpi.js): a cor do selo diz se é boa notícia, não a direção da seta. */
+.cc-kpi-trend { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.kpi-delta { display: inline-flex; align-items: center; gap: 1px; padding: 2px 8px 2px 4px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kpi-delta.is-good { background: var(--green-100); color: var(--green-900); }
+.kpi-delta.is-bad { background: var(--wine-100); color: var(--wine); }
+.kpi-delta.is-neutral { padding-left: 8px; background: var(--paper-2); color: var(--ink-muted); font-weight: 600; }
+.kpi-delta svg { flex: none; }
+.kpi-spark { flex: none; overflow: visible; }
+.kpi-spark-area { fill: var(--green-900); opacity: 0.08; }
+.kpi-spark-line { fill: none; stroke: var(--green-900); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.kpi-spark-dot { fill: var(--green-900); stroke: var(--white); stroke-width: 1.2; }
+.cc-kpi.is-gold .kpi-spark-area { fill: var(--gold-500); opacity: 0.22; }
+.cc-kpi.is-gold .kpi-spark-line { stroke: var(--gold-600); }
+.cc-kpi.is-gold .kpi-spark-dot { fill: var(--gold-600); }
 .cc-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 24px; align-items: start; }
 .rp-sources.cc-status-bars li { grid-template-columns: minmax(96px, 120px) minmax(0, 1fr) 36px; }
 .cc-bar-link { color: var(--brown); font-weight: 600; text-decoration: none; }

@@ -317,6 +317,15 @@ body.modal-open { overflow: hidden; }
 .data-table .cell-end { text-align: right; font-variant-numeric: tabular-nums; }
 /* Coluna que nunca quebra (datas, valores, estados, ações): se a tabela não couber, ela rola dentro de .table-wrap. */
 .data-table .cell-nowrap { white-space: nowrap; }
+/* Primeira coluna parada ao rolar para o lado (alunas), só no computador: o nome da aluna nunca sai de vista. */
+@media (min-width: 769px) {
+  .data-table--sticky th:first-child,
+  .data-table--sticky td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); transition: box-shadow var(--t-fast) ease; }
+  .data-table--sticky th:first-child { z-index: 2; background: var(--paper-2); }
+  .data-table--sticky tbody tr:hover td:first-child { background: var(--paper-2); }
+  .table-wrap.is-scrolled .data-table--sticky th:first-child,
+  .table-wrap.is-scrolled .data-table--sticky td:first-child { box-shadow: 1px 0 0 var(--line), 8px 0 14px -6px rgba(3, 42, 21, 0.16); }
+}
 /* Variante densa: 14px laterais em vez dos 22px do kit, só onde a tabela é larga (alunas). */
 .data-table--dense th,
 .data-table--dense td { padding-inline: 14px; }

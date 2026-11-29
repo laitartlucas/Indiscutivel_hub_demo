@@ -3,7 +3,7 @@
 // Mesmo contrato do servidor (docs/superpowers/specs/2026-11-04-entrega-2-central-comercial.md), sobre o estado em memória.
 // Recebe do mock principal só o que precisa (banco, relógio, XP, validação) e, do Financeiro (mock-finance.js), as vendas do contato.
 import { normalizeEmail, normalizeInstagram, normalizeWhatsapp } from '../shared/contact.js';
-import { overviewQueryProblem, overviewRange, todayInBrasilia } from './finance-data.js';
+import { addDaysIso, addMonthsIso, overviewQueryProblem, overviewRange, todayInBrasilia } from './finance-data.js';
 import { DEFAULT_FUNNELS, defaultFunnelRows } from './funnels-data.js';
 import { conversionRate } from './reports-data.js';
 
@@ -823,6 +823,39 @@ const CONTACT_FIELDS = ['name', 'phone', 'whatsapp', 'instagram', 'email', 'sour
     });
   }
 
+  const MONTH_LABELS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+  /** Os números com histórico de uma janela (mesma conta dos cartões; "em negociação" é fotografia e fica de fora). */
+  function figures(u, w) {
+    const n = commercialNumbers(u, w);
+    return {
+      newContacts: n.people.filter((p) => n.inside(p.createdAt)).length,
+      won: { count: n.won.length, total: money(n.won) },
+      lost: { count: n.lost.length },
+      conversionRate: conversionRate(n.won.length, n.lost.length),
+      avgDaysToClose: avgDaysToClose(n.won),
+    };
+  }
+
+  /**
+   * Tendência dos cartões (como trendPlan do servidor): período anterior de mesmo tamanho, só até o MESMO ponto quando o atual
+   * está em andamento, e os 6 últimos meses terminando no mês de hoje (ou no último mês da janela, se ela já passou).
+   */
+  function trend(u, range, today) {
+    const span = (Number(range.to.slice(0, 4)) - Number(range.from.slice(0, 4))) * 12 + Number(range.to.slice(5, 7)) - Number(range.from.slice(5, 7)) + 1;
+    const running = today >= range.from && today <= range.to;
+    const lastPrev = addDaysIso(range.from, -1);
+    const shifted = addMonthsIso(today, -span);
+    const previous = { from: addMonthsIso(range.from, -span), to: running ? (shifted < lastPrev ? shifted : lastPrev) : lastPrev };
+    const lastMonth = (running ? today : range.to).slice(0, 7);
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const month = addMonthsIso(`${lastMonth}-01`, i - 5).slice(0, 7);
+      const to = addDaysIso(addMonthsIso(`${month}-01`, 1), -1);
+      return { month, label: MONTH_LABELS[Number(month.slice(5, 7)) - 1], ...figures(u, rangeWindow({ from: `${month}-01`, to })) };
+    });
+    return { previous: { ...previous, partial: running, ...figures(u, rangeWindow(previous)) }, months };
+  }
+
   function overview(searchParams) {
     const u = d.requireStudent();
     // Entrega 7: período corrente ou um mês específico AAAA-MM (o formato fino é conferido em overviewQueryProblem).
@@ -831,7 +864,8 @@ const CONTACT_FIELDS = ['name', 'phone', 'whatsapp', 'instagram', 'email', 'sour
     const problem = overviewQueryProblem(query, today);
     if (problem) throw Errors.validation([problem]);
     ensureFunnels(u);
-    const n = commercialNumbers(u, rangeWindow(overviewRange(query, today)));
+    const range = overviewRange(query, today);
+    const n = commercialNumbers(u, rangeWindow(range));
     const reasons = new Map();
     for (const x of n.lost) {
       const reason = x.lostReason?.trim() || 'Sem motivo';
@@ -864,6 +898,7 @@ const CONTACT_FIELDS = ['name', 'phone', 'whatsapp', 'instagram', 'email', 'sour
         bySource: [...sources.entries()]
           .map(([source, count]) => ({ source, label: labels.get(source) ?? source, count }))
           .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR') || cmp(a.source, b.source)),
+        trend: trend(u, range, today),
       },
     };
   }

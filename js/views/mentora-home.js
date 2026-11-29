@@ -483,7 +483,9 @@ export function renderMentoraHome({ root, session, api, navigate }) {
     mount(el.green, skeleton(3));
     mount(el.attention, skeleton(3));
     for (const [target] of cards) mount(target, skeleton(3));
-    pack(api.get('/api/v1/mentora/overview')).then((packed) => {
+    // Mesmo endereço que o bloco "Jornada no período" pede ao abrir (o período salvo): o api.js junta as duas leituras numa só.
+    const journeyPeriod = readSaved(ALUNAS_PERIOD_KEY, isBusinessPeriod, 'month');
+    pack(api.get(`/api/v1/mentora/overview${buildQuery({ period: journeyPeriod })}`)).then((packed) => {
       if (disposed || mine !== overviewSeq) return;
       if (packed.status === 'ok' && isOverview(packed.value)) overview = packed.value;
       else overviewFailed = true;

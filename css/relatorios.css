@@ -203,3 +203,35 @@
     min-height: var(--target-min);
   }
 }
+
+/* Gráfico de área com valor ao passar (ui/area-chart.js): Evolução de vendas. */
+.ac { display: grid; gap: 10px; min-width: 0; }
+.ac-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.ac-stat { display: grid; gap: 2px; min-width: 0; }
+.ac-stat dt { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+.ac-stat dd { margin: 0; font-family: var(--font-serif); font-size: 20px; line-height: 1.15; color: var(--green-900); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ac-plot { position: relative; border-radius: var(--r-sm); outline-offset: 4px; touch-action: pan-y; cursor: crosshair; }
+.ac-plot:focus-visible { outline: 2px solid var(--focus); }
+.ac-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ac-grid line { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.ac-stop-top { stop-color: var(--green-900); stop-opacity: 0.18; }
+.ac-stop-bottom { stop-color: var(--green-900); stop-opacity: 0; }
+.ac-line { fill: none; stroke: var(--green-900); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ac-last { fill: var(--gold-500); stroke: var(--white); stroke-width: 2; }
+.ac-hover { fill: var(--green-900); stroke: var(--white); stroke-width: 2; }
+.ac-guide { stroke: var(--green-700); stroke-width: 1; stroke-dasharray: 2 4; }
+.ac-tip { position: absolute; transform: translate(-50%, calc(-100% - 12px)); display: grid; gap: 1px; padding: 6px 10px; border-radius: 8px; background: var(--green-900); color: var(--paper); box-shadow: 0 6px 18px rgba(3, 42, 21, 0.18); white-space: nowrap; pointer-events: none; z-index: 2; }
+.ac-tip-label { font-size: 11px; opacity: 0.8; }
+.ac-tip-value { font-size: 13px; font-variant-numeric: tabular-nums; }
+.ac-axis { position: relative; height: 18px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-muted); }
+/* Cada rótulo fica embaixo do seu ponto (left vem de data-l, aplicado por applySizes); as pontas não saem da caixa. */
+.ac-axis li { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.ac-axis li:first-child { transform: none; }
+.ac-axis li:last-child { transform: translateX(-100%); }
+.ac-axis li.is-current { color: var(--gold-text); font-weight: 700; }
+.ac-axis[data-dense='true'] { font-size: 11px; }
+@media (max-width: 560px) {
+  .ac-summary { grid-template-columns: 1fr 1fr; }
+  .ac-stat:last-child { grid-column: 1 / -1; }
+  .ac-axis[data-dense='true'] li:nth-child(even):not(:last-child) { visibility: hidden; }
+}

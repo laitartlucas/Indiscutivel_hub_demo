@@ -16,7 +16,6 @@ import {
   rangeLabel,
   rateVariation,
   reportRows,
-  salesColumns,
   sourceBars,
   taskColumns,
   toCsv,
@@ -32,7 +31,9 @@ import { alert, badge, button, emptyState, skeleton } from '../ui/components.js'
 import { toast } from '../ui/toast.js';
 import { bindTabs, tabList, tabPanel } from '../ui/tabs.js';
 import { dataTable } from '../ui/table.js';
-import { daysLabel, formatRate, funnelRows as commercialFunnelRows, moneyShort, overviewKpis } from '../lib/commercial.js';
+import { commercialKpiStrip } from '../ui/kpi.js';
+import { areaChart, bindAreaCharts } from '../ui/area-chart.js';
+import { daysLabel, formatRate, funnelRows as commercialFunnelRows, moneyShort } from '../lib/commercial.js';
 import { dueRelative, installmentLabel, money, saleStatusLabel, saleStatusTone, todayIso } from '../lib/finance.js';
 import { formatDateOnly } from '../lib/format.js';
 import { channelLabel, formatCount, formatPct, instagramBars, rangeLabel as dayRange } from '../lib/marketing.js';
@@ -71,13 +72,18 @@ function kpis(report) {
 }
 
 function salesChart(report) {
-  const cols = salesColumns(report.buckets);
   const unit = report.granularity === 'month' ? 'mês' : 'bloco de 6 dias';
+  const values = report.buckets.map((b) => Number(b.sales) || 0);
+  const total = values.reduce((n, v) => n + v, 0);
+  const best = values.indexOf(Math.max(...values));
+  const summary = [
+    { label: 'Total no período', value: formatMoney(total) },
+    { label: report.granularity === 'month' ? 'Melhor mês' : 'Melhor bloco', value: total > 0 ? `${report.buckets[best].label} · ${formatMoney(values[best])}` : '—' },
+    { label: `Média por ${unit}`, value: formatMoney(values.length ? Math.round(total / values.length) : 0) },
+  ];
   return html`<section class="growth-card" aria-labelledby="rp-sales-title">
     <div class="growth-card-head"><h2 id="rp-sales-title">Evolução de vendas</h2><span class="growth-card-note">R$ ganhos por ${unit}</span></div>
-    <div${attrs({ class: 'rp-cols', 'data-dense': cols.length > 6 ? 'true' : false })} aria-hidden="true">${cols.map(
-      (c) => html`<div class="rp-col"><div class="rp-col-area"><div${attrs({ class: `rp-col-bar${c.current ? ' is-current' : ''}`, 'data-h': String(c.height) })}></div></div><span${attrs({ class: `rp-col-label${c.current ? ' is-current' : ''}` })}>${c.label}</span><span class="rp-col-value">${c.valueText}</span></div>`,
-    )}</div>
+    ${areaChart({ id: 'rp-sales', name: 'Evolução de vendas', summary, points: report.buckets.map((b, i) => ({ label: b.label, value: values[i], text: formatMoney(values[i]) })) })}
     <div class="sr-only"><table><caption>Vendas ganhas por ${unit}</caption><thead><tr><th scope="col">Período</th><th scope="col">Vendas ganhas</th></tr></thead>
       <tbody>${report.buckets.map((b) => html`<tr><th scope="row">${b.label}</th><td>${formatMoney(b.sales)}</td></tr>`)}</tbody></table></div>
   </section>`;
@@ -184,9 +190,7 @@ const SPECIFIC_MONTHS = 12;
 // ---------- Comercial e funis ----------
 
 function commercialKpis(o) {
-  return html`<section class="cc-kpis" aria-label="Indicadores comerciais do período">${overviewKpis(o).map(
-    (k) => html`<div${attrs({ class: `cc-kpi${k.gold ? ' is-gold' : ''}`, role: 'group', 'aria-label': k.label })}><span class="lead-kpi-label">${k.label}</span><span class="cc-kpi-value">${k.value}</span><span class="lead-kpi-note">${k.note}</span></div>`,
-  )}</section>`;
+  return commercialKpiStrip(o, 'Indicadores comerciais do período');
 }
 
 /** Contatos novos por origem (`bySource` do resumo comercial), da maior para a menor. */
@@ -442,6 +446,7 @@ export function renderReports({ root, session, api, navigate }) {
       ${TABS.map((t) => tabPanel({ prefix: 'rp', id: t.id, current: tab, content: t.id === 'resumo' ? summaryPanel(period) : businessPanel(t.id) }))}`,
   });
   const region = root.querySelector('#reports-region');
+  const unbindCharts = bindAreaCharts(root);
   const compare = root.querySelector('#reports-compare');
   const exportButton = root.querySelector('#reports-export');
   const periodHost = root.querySelector('#reports-period');
@@ -615,6 +620,7 @@ export function renderReports({ root, session, api, navigate }) {
 
   return () => {
     disposed = true;
+    unbindCharts();
     dispose();
   };
 }

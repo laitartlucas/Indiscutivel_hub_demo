@@ -127,6 +127,11 @@ export async function fetchFunnels(api) {
   return current;
 }
 
+/** Lista já lida (ex.: vinda com /auth/me?boot=1): vale como a leitura desta sessão. */
+export function primeFunnels(list) {
+  if (setFunnels(list)) ready = Promise.resolve();
+}
+
 /** Lê uma vez por sessão. Nunca rejeita: em falha a lista fica como está e a próxima chamada tenta de novo. */
 export function loadFunnels(api) {
   if (ready) return ready;

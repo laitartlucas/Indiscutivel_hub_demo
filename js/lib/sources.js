@@ -57,6 +57,11 @@ export function resetSources() {
   ready = null;
 }
 
+/** Lista já lida (ex.: vinda com /auth/me?boot=1): vale como a leitura desta sessão. */
+export function primeSources(list) {
+  if (setSources(list)) ready = Promise.resolve();
+}
+
 /** Lê uma vez por sessão. Nunca rejeita: em falha ficam os padrões e a próxima chamada tenta de novo. */
 export function loadSources(api) {
   if (ready) return ready;

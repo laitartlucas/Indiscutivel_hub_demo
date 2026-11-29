@@ -296,8 +296,11 @@ export function renderCalendar({ root, session, api, navigate }) {
       loadError = error;
     }
     loading = false;
+    // A grade já estava na tela durante a carga: quem focou um dia nela (teclado) continua nele depois do redesenho.
+    const focusedCell = region.contains(document.activeElement) ? document.activeElement.closest('.cal-cell') : null;
+    const focusedKey = focusedCell?.dataset.key ?? null;
     paintBody({ focusKey });
-    if (focusKey) focusCell(focusKey);
+    if (focusKey ?? focusedKey) focusCell(focusKey ?? focusedKey);
   }
 
   function focusCell(key) {

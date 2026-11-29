@@ -14,7 +14,8 @@ function cellClass(c, primary = false, body = true) {
  * de tabela some com a semântica em alguns leitores de tela, os papéis ARIA de tabela são explícitos; o rótulo de cada
  * campo vem de `data-label` (mostrado só no modo cartão).
  */
-export function dataTable({ caption, columns, rows, dense = false, rowKey = (row) => row.id, rowClass = () => false, sort = null }) {
+/** `sticky`: a primeira coluna (o nome) fica parada ao rolar a tabela para o lado, no computador (ligar com syncTableEdges). */
+export function dataTable({ caption, columns, rows, dense = false, sticky = false, rowKey = (row) => row.id, rowClass = () => false, sort = null }) {
   // Coluna ordenável (`sortable`): o cabeçalho vira um botão (`data-sort`) e o <th> anuncia a ordem em `aria-sort`.
   const sortHead = (c) => {
     if (!c.sortable) return c.label;
@@ -29,7 +30,7 @@ export function dataTable({ caption, columns, rows, dense = false, rowKey = (row
     return html`<td${attrs({ role: 'cell', class: cellClass(c, i === 0), 'data-label': c.label })}>${content}</td>`;
   })}</tr>`);
   return html`<div class="table-wrap"${attrs({ role: 'region', 'aria-label': caption, tabindex: '0' })}>
-    <table class="data-table${dense ? ' data-table--dense' : ''}" role="table"><caption class="sr-only">${caption}</caption><thead role="rowgroup"><tr role="row">${head}</tr></thead><tbody role="rowgroup">${body}</tbody></table>
+    <table class="data-table${dense ? ' data-table--dense' : ''}${sticky ? ' data-table--sticky' : ''}" role="table"><caption class="sr-only">${caption}</caption><thead role="rowgroup"><tr role="row">${head}</tr></thead><tbody role="rowgroup">${body}</tbody></table>
   </div>`;
 }
 
@@ -43,4 +44,22 @@ export function pager({ info, total }) {
       <button${attrs({ type: 'button', class: 'btn btn-ghost', 'data-page': 'next', disabled: !info.hasNext })}>Próxima</button>
     </nav>
   </div>`;
+}
+
+/**
+ * Sombra na coluna parada quando a tabela já rolou para o lado (`is-scrolled` na .table-wrap). Liga a rolagem das tabelas
+ * dentro de `root` (o evento de rolagem não borbulha: escuta na captura) e devolve a limpeza. Chamar `syncTableEdges` depois
+ * de cada montagem acerta o estado inicial.
+ */
+export function bindTableEdges(root) {
+  const onScroll = (event) => {
+    const wrap = event.target;
+    if (wrap instanceof Element && wrap.classList.contains('table-wrap')) wrap.classList.toggle('is-scrolled', wrap.scrollLeft > 0);
+  };
+  root.addEventListener('scroll', onScroll, true);
+  return () => root.removeEventListener('scroll', onScroll, true);
+}
+
+export function syncTableEdges(root) {
+  for (const wrap of root.querySelectorAll('.table-wrap')) wrap.classList.toggle('is-scrolled', wrap.scrollLeft > 0);
 }

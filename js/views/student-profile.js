@@ -3,7 +3,7 @@ import { focusHeading, mount } from '../lib/dom.js';
 import { dateFormatter, dateTimeFormatter, formatDateOnly } from '../lib/format.js';
 import { html } from '../lib/html.js';
 import { STATUS_LABELS, availableActions, canResend, resendLabel, resendSuccessMessage, statusTone } from '../lib/students.js';
-import { hashParam } from '../lib/query.js';
+import { buildQuery, hashParam } from '../lib/query.js';
 import { renderShell } from '../shell.js';
 import { alert, avatarContent, badge, button, emptyState, skeleton } from '../ui/components.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -118,6 +118,22 @@ function headerActions(student, invites, user, twoFactorEnabled) {
     ['reset-2fa', 'Redefinir verificação em duas etapas', 'ghost', user?.role === 'admin' && twoFactorEnabled === true],
   ];
   return html`${items.filter((item) => item[3]).map(([action, label, variant]) => button({ label, variant, extra: { 'data-action': action } }))}`;
+}
+
+/**
+ * As seções do perfil só montam depois do perfil (usam o nome da aluna), o que fazia uma segunda onda de chamadas. Pedimos os
+ * dados delas JÁ, junto com o perfil; cada seção, ao montar, leva a resposta pronta (api.prefetch). Os endereços e as
+ * condições são os mesmos que cada seção usa ao carregar pela primeira vez — se um deles mudar lá, aqui só se perde o ganho.
+ */
+function prefetchSections(api, id, allowedKey) {
+  if (typeof api.prefetch !== 'function') return;
+  const student = `/api/v1/mentora/students/${encodeURIComponent(id)}`;
+  const paths = [`${student}/growth`, `${student}/journey`, `/api/v1/mentora/checkins${buildQuery({ studentId: id, limit: 5, offset: 0 })}`];
+  if (allowedKey('notes.manage')) paths.push(`${student}/notes`);
+  if (allowedKey('sessions.manage')) paths.push(`${student}/sessions`);
+  if (allowedKey('revenue.view')) paths.push(`${student}/revenue`);
+  if (allowedKey('business.view')) for (const part of ['commercial', 'finance', 'marketing']) paths.push(`${student}/${part}${buildQuery({ period: 'month' })}`);
+  for (const path of paths) api.prefetch(path);
 }
 
 export function renderStudentProfile({ root, session, api, navigate, params }) {
@@ -379,6 +395,7 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
     if (event.target.closest('[data-action="retry"]')) load();
   });
 
+  prefetchSections(api, params.id, (key) => can(session.state.user, key));
   load();
 
   return () => {

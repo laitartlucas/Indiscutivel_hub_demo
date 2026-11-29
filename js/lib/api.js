@@ -21,6 +21,9 @@ function sanitizeErrors(errors) {
  * `onXp(pontos, { method, path })` (opcional) é chamado quando uma resposta bem-sucedida traz o campo ADITIVO
  * `xpAwarded` (inteiro positivo): é assim que a tela mostra o aviso "+10 XP" sem cada chamada saber da gamificação.
  */
+/** Quanto tempo uma leitura antecipada (`prefetch`) espera quem a use. */
+const PREFETCH_TTL = 15_000;
+
 export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUnauthorized = () => {}, onXp = null } = {}) {
   /**
    * Leituras idênticas ao mesmo tempo viram UMA ida ao servidor (ex.: o Painel e o selo da barra pedindo o mesmo resumo na
@@ -29,9 +32,29 @@ export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUn
    */
   const inflight = new Map();
   const copy = (data) => (data !== null && typeof data === 'object' ? JSON.parse(JSON.stringify(data)) : data);
+  /**
+   * Leituras pedidas ANTES de a tela precisar delas (`prefetch`): a próxima leitura do mesmo endereço leva a resposta, uma
+   * única vez. Serve para pedir tudo numa onda só quando um bloco só monta depois de outra resposta (ex.: as seções do perfil
+   * da aluna, que esperam o perfil). Ninguém pediu em PREFETCH_TTL ms? A resposta é descartada (nada de cache duradouro).
+   */
+  const prefetched = new Map();
+
+  function prefetch(path) {
+    if (prefetched.has(path)) return;
+    const promise = request('GET', path);
+    promise.catch(() => {}); // quem consumir trata o erro; sem consumidor, ele não vira "rejeição não tratada"
+    const timer = setTimeout(() => prefetched.delete(path), PREFETCH_TTL);
+    prefetched.set(path, { promise, timer });
+  }
 
   function request(method, path, body, options = {}) {
     if (method !== 'GET') return send(method, path, body, options);
+    const early = options.allow401 ? null : prefetched.get(path);
+    if (early) {
+      prefetched.delete(path);
+      clearTimeout(early.timer);
+      return early.promise;
+    }
     const key = `${options.allow401 ? 'allow401 ' : ''}${path}`;
     const pending = inflight.get(key);
     if (pending) return pending.then(copy);
@@ -108,6 +131,7 @@ export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUn
 
   return {
     get: (path, options) => request('GET', path, undefined, options),
+    prefetch,
     post: (path, body, options) => request('POST', path, body, options),
     put: (path, body, options) => request('PUT', path, body, options),
     patch: (path, body, options) => request('PATCH', path, body, options),

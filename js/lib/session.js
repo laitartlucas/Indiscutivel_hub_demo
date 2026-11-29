@@ -17,10 +17,10 @@ function readUser(data) {
  * carregar o que a primeira tela precisa (foto, preferências, etapas, origens). Nunca pode derrubar a entrada: erros são ignorados.
  */
 export function createSession(api, { beforeReady = null } = {}) {
-  const prepare = async (user) => {
+  const prepare = async (user, boot = null) => {
     if (!beforeReady) return;
     try {
-      await beforeReady(user);
+      await beforeReady(user, boot);
     } catch {
       // a tela abre mesmo assim, com os padrões
     }
@@ -29,8 +29,10 @@ export function createSession(api, { beforeReady = null } = {}) {
    * Equipe (`staff`): o papel e as permissões vêm de GET /account/permissions, lidos agora do servidor (que os confere de novo em
    * cada rota). Falha = sem permissão alguma (falha fechada: o menu mostra só o Painel). Outros papéis passam direto.
    */
-  const withPermissions = async (user) => {
+  const withPermissions = async (user, boot = null) => {
     if (user.role !== 'staff') return user;
+    const known = boot?.permissions;
+    if (known && Array.isArray(known.permissions)) return { ...user, permissions: known.permissions, teamRole: typeof known.teamRole === 'string' ? known.teamRole : null };
     try {
       const info = await api.get('/api/v1/account/permissions');
       return { ...user, permissions: Array.isArray(info?.permissions) ? info.permissions : [], teamRole: typeof info?.teamRole === 'string' ? info.teamRole : null };
@@ -68,8 +70,11 @@ export function createSession(api, { beforeReady = null } = {}) {
     async restore() {
       const mine = begin();
       try {
-        const user = await withPermissions(readUser(await api.get('/api/v1/auth/me', { allow401: true })));
-        if (mine === generation) await prepare(user);
+        // `?boot=1`: o servidor devolve junto foto, preferências, permissões, funis e origens (uma ida e volta a menos).
+        const me = await api.get('/api/v1/auth/me?boot=1', { allow401: true });
+        const boot = me?.boot && typeof me.boot === 'object' ? me.boot : null;
+        const user = await withPermissions(readUser(me), boot);
+        if (mine === generation) await prepare(user, boot);
         if (mine === generation) authenticated(user);
       } catch (error) {
         if (error?.status === 401) {

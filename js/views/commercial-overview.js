@@ -1,5 +1,5 @@
 import { describeError } from '../lib/api.js';
-import { PERIODS, formatRate, funnelRows, isPeriod, moneyShort, overviewKpis, statusBars } from '../lib/commercial.js';
+import { PERIODS, formatRate, funnelRows, isPeriod, moneyShort, statusBars } from '../lib/commercial.js';
 import { dueRelative, financeKpis, installmentLabel, money, todayIso } from '../lib/finance.js';
 import { formatDateOnly } from '../lib/format.js';
 import { mount } from '../lib/dom.js';
@@ -10,6 +10,7 @@ import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
 import { COMMERCIAL_EYEBROW, commercialTabs } from '../ui/commercial-tabs.js';
+import { commercialKpiStrip } from '../ui/kpi.js';
 import { dataTable } from '../ui/table.js';
 
 const PERIOD_KEY = 'ih:commercial-period';
@@ -38,13 +39,7 @@ function periodSwitch(current) {
 }
 
 function kpis(overview) {
-  return html`<section class="cc-kpis" aria-label="Indicadores do período">${overviewKpis(overview).map(
-    (k) => html`<div${attrs({ class: `cc-kpi${k.gold ? ' is-gold' : ''}`, role: 'group', 'aria-label': k.label })}>
-      <span class="lead-kpi-label">${k.label}</span>
-      <span class="cc-kpi-value">${k.value}</span>
-      <span class="lead-kpi-note">${k.note}</span>
-    </div>`,
-  )}</section>`;
+  return commercialKpiStrip(overview, 'Indicadores do período');
 }
 
 function statusCard(overview) {
