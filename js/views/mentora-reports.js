@@ -12,6 +12,7 @@ import { alert, avatarContent, button, emptyState, selectField, skeleton } from 
 import { toast } from '../ui/toast.js';
 import { bindTabs, tabList, tabPanel } from '../ui/tabs.js';
 import { dataTable, pager } from '../ui/table.js';
+import { rankList } from '../ui/rank.js';
 import { can } from '../lib/permissions.js';
 import { PHASE_FILTER_OPTIONS } from '../lib/journey.js';
 import { brl, milestoneLabel, monthShort, padGoldText } from '../lib/revenue.js';
@@ -76,14 +77,17 @@ function topCard(report) {
     <h2 id="mr-top-title">Maior evolução no trimestre</h2>
     ${rows.length === 0
       ? emptyState({ title: 'Ninguém ganhou XP neste trimestre.', message: 'Quando as alunas pontuarem, as cinco que mais evoluíram aparecem aqui.' })
-      : html`<ol class="mr-top">${rows.map(
-          (t) => html`<li><a class="mr-top-row" href="#/alunas/${encodeURIComponent(t.id)}">
-            <span class="mr-top-pos" aria-hidden="true">${t.position}</span>
-            <span class="mp-hl-avatar" aria-hidden="true">${t.avatarUrl ? avatarContent(t.name, t.avatarUrl) : initials(t.name)}</span>
-            <span class="mr-top-text"><span class="mr-top-name"><span class="sr-only">${t.position}º lugar: </span>${t.name}</span><span class="mr-top-sub">Nível ${String(t.level.n).padStart(2, '0')} · ${t.level.name}</span></span>
-            <span class="mr-top-xp">+${nf.format(t.xpGained)} XP</span>
-          </a></li>`,
-        )}</ol>`}
+      : rankList({
+          label: 'Alunas que mais evoluíram no trimestre',
+          rows: rows.map((t) => ({
+            href: `#/alunas/${encodeURIComponent(t.id)}`,
+            name: t.name,
+            avatar: html`${t.avatarUrl ? avatarContent(t.name, t.avatarUrl) : initials(t.name)}`,
+            sub: `Nível ${String(t.level.n).padStart(2, '0')} · ${t.level.name}`,
+            value: t.xpGained,
+            valueText: `+${nf.format(t.xpGained)} XP`,
+          })),
+        })}
   </section>`;
 }
 

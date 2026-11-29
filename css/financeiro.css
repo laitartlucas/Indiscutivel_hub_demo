@@ -87,3 +87,10 @@
   .fin-mode .segments { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
   .fin-mode .segment { flex: 1 1 auto; justify-content: center; }
 }
+/* Vendas: barrinha de quanto da venda já foi recebido. */
+.fin-recv { display: inline-grid; gap: 4px; justify-items: end; }
+.fin-recv-bar { display: block; width: 72px; height: 4px; }
+.fin-recv-track { fill: var(--paper-3); }
+.fin-recv-fill { fill: var(--gold-500); }
+.fin-recv-fill.is-full { fill: var(--green-700); }
+@media (max-width: 768px) { .fin-recv { justify-items: start; } }

@@ -180,7 +180,15 @@ export function createCommercialDemo(d) {
       stageId: row.stageId, stageName: stage?.name ?? '', status: row.stage, productId: row.productId, productName: product?.name ?? null,
       value: row.value, campaignId: row.campaignId ?? null, campaignName: marketing.campaignName(u, row.campaignId), temperature: row.temperature, lostReason: row.lostReason, responsible: row.responsible ?? null, openedAt: row.openedAt,
       closedAt: row.closedAt, expectedCloseOn: row.expectedCloseOn, notes: row.notes, createdAt: row.createdAt, updatedAt: row.updatedAt, version: row.version,
+      // Desde quando está na etapa atual (última mudança de etapa; sem mudança, a abertura), como no servidor.
+      stageSince: stageSinceOf(row),
     };
+  }
+
+  function stageSinceOf(row) {
+    let last = null;
+    for (const h of db().dealHistory) if (h.dealId === row.id && (last === null || Date.parse(h.changedAt) > Date.parse(last))) last = h.changedAt;
+    return last ?? row.openedAt;
   }
 
   const DATE_RULE = { pattern: DATE, message: 'Data inválida.' };

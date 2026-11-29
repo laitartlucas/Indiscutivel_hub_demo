@@ -33,6 +33,8 @@ import { bindTabs, tabList, tabPanel } from '../ui/tabs.js';
 import { dataTable } from '../ui/table.js';
 import { commercialKpiStrip } from '../ui/kpi.js';
 import { areaChart, bindAreaCharts } from '../ui/area-chart.js';
+import { bindDonuts, donut } from '../ui/donut.js';
+import { funnelChart } from '../ui/funnel-chart.js';
 import { daysLabel, formatRate, funnelRows as commercialFunnelRows, moneyShort } from '../lib/commercial.js';
 import { dueRelative, installmentLabel, money, saleStatusLabel, saleStatusTone, todayIso } from '../lib/finance.js';
 import { formatDateOnly } from '../lib/format.js';
@@ -95,23 +97,23 @@ function funnelCard(report) {
     <h2 id="rp-funnel-title">Conversão por etapa</h2>
     ${report.funnel.cohort === 0
       ? emptyState({ title: 'Nenhuma oportunidade criada no período.', message: 'Quando você abrir oportunidades, o caminho de cada uma aparece aqui.' })
-      : html`<ol class="rp-funnel">${rows.map(
-          (r, i) => html`<li><div class="rp-funnel-head"><span class="rp-funnel-name">${r.label}</span><span class="rp-funnel-text">${r.text}</span></div>
-            <div class="rp-track" aria-hidden="true"><div${attrs({ class: `rp-fill rp-fill-${i + 1}`, 'data-w': String(r.width) })}></div></div></li>`,
-        )}</ol>
+      : html`${funnelChart({
+          id: 'rp-funnel',
+          caption: 'Oportunidades em cada etapa',
+          counts: rows.map((r) => r.count),
+          stages: rows.map((r, i) => ({ label: r.label, countText: String(r.count), note: i === 0 || r.advancePct === null ? 'criadas no período' : `${r.advancePct}% da etapa anterior` })),
+        })}
         <p class="rp-foot">Das ${report.funnel.cohort} ${report.funnel.cohort === 1 ? 'oportunidade criada' : 'oportunidades criadas'} no período, quantas chegaram a cada etapa.</p>`}
   </section>`;
 }
 
 function sourcesCard(report) {
-  const bars = sourceBars(report.sources);
+  const items = sourceBars(report.sources);
   return html`<section class="growth-card" aria-labelledby="rp-sources-title">
     <h2 id="rp-sources-title">Leads por origem</h2>
-    ${bars.length === 0
+    ${items.length === 0
       ? emptyState({ title: 'Nenhum lead novo no período.', message: 'Os leads que você cadastrar aparecem agrupados pela origem.' })
-      : html`<ul class="rp-sources">${bars.map(
-          (s, i) => html`<li><span class="rp-source-name">${s.label}</span><span class="rp-source-track" aria-hidden="true"><span${attrs({ class: `rp-source-fill rp-source-${Math.min(i, 4) + 1}`, 'data-w': String(s.width) })}></span></span><strong class="rp-source-count">${s.count}</strong></li>`,
-        )}</ul>`}
+      : donut({ id: 'rp-sources', unit: 'leads', caption: 'Leads novos por origem', items: items.map((s) => ({ label: s.label, value: s.count })) })}
   </section>`;
 }
 
@@ -263,9 +265,18 @@ function seriesCard(series, months) {
   if (!series) body = html`<p class="rp-note">Não foi possível carregar a série mensal agora.</p>`;
   else if (seriesIsEmpty(series.rows)) body = emptyState({ title: 'Nada contratado nem recebido nesses meses.', message: 'Registre vendas e pagamentos para ver a evolução mês a mês.' });
   else {
-    body = html`<div${attrs({ class: 'rp-cols rp-pairs', 'data-dense': cols.length > 6 ? 'true' : false })} aria-hidden="true">${cols.map(
-        (c) => html`<div class="rp-col"><div class="rp-col-area rp-col-area-pair"><div${attrs({ class: 'rp-col-bar rp-won', 'data-h': String(c.contractedHeight) })}></div><div${attrs({ class: 'rp-col-bar rp-received', 'data-h': String(c.receivedHeight) })}></div></div><span${attrs({ class: `rp-col-label${c.current ? ' is-current' : ''}` })}>${c.label}</span></div>`,
-      )}</div>
+    const sum = (key) => cols.reduce((n, c) => n + Number(c[key] ?? 0), 0);
+    body = html`${areaChart({
+        id: 'rv-series',
+        name: 'Contratado e recebido por mês',
+        names: ['Contratado', 'Recebido'],
+        summary: [
+          { label: `Contratado em ${cols.length} meses`, value: money(sum('contracted').toFixed(2)) },
+          { label: `Recebido em ${cols.length} meses`, value: money(sum('received').toFixed(2)) },
+          { label: 'Vendas', value: String(cols.reduce((n, c) => n + c.salesCount, 0)) },
+        ],
+        points: cols.map((c) => ({ label: c.label, value: Number(c.contracted), text: money(c.contracted), value2: Number(c.received), text2: money(c.received) })),
+      })}
       <div class="sr-only"><table><caption>Contratado e recebido por mês, últimos ${months} meses</caption><thead><tr><th scope="col">Mês</th><th scope="col">Contratado</th><th scope="col">Recebido</th><th scope="col">Vendas</th></tr></thead>
         <tbody>${cols.map((c) => html`<tr><th scope="row">${c.label}</th><td>${money(c.contracted)}</td><td>${money(c.received)}</td><td>${c.salesCount}</td></tr>`)}</tbody></table></div>`;
   }
@@ -447,6 +458,7 @@ export function renderReports({ root, session, api, navigate }) {
   });
   const region = root.querySelector('#reports-region');
   const unbindCharts = bindAreaCharts(root);
+  const unbindDonuts = bindDonuts(root);
   const compare = root.querySelector('#reports-compare');
   const exportButton = root.querySelector('#reports-export');
   const periodHost = root.querySelector('#reports-period');
@@ -621,6 +633,7 @@ export function renderReports({ root, session, api, navigate }) {
   return () => {
     disposed = true;
     unbindCharts();
+    unbindDonuts();
     dispose();
   };
 }

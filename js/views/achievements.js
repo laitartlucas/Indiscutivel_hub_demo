@@ -31,7 +31,10 @@ function cardHtml(a) {
   const label = progressLabel(a.progress);
   const status = a.unlocked ? 'Desbloqueada' : 'Bloqueada';
   return html`<li${attrs({ class: `ach-card ${a.unlocked ? 'is-unlocked' : 'is-locked'}`, 'data-ach': a.id })}>
-    <span class="ach-medal" aria-hidden="true">${icon(achievementGlyph(a), { size: 24, stroke: 1.4 })}</span>
+    <span class="ach-badge" aria-hidden="true">
+      ${!a.unlocked && a.progress ? html`<svg class="ach-ring" viewBox="0 0 80 80" focusable="false"><circle class="ach-ring-track" cx="40" cy="40" r="36"></circle><circle class="ach-ring-fill" cx="40" cy="40" r="36" stroke-dasharray="${((Math.min(100, Math.max(0, a.progress.pct)) / 100) * 226.2).toFixed(1)} 226.2" transform="rotate(-90 40 40)"></circle></svg>` : ''}
+      <span class="ach-medal">${icon(achievementGlyph(a), { size: 24, stroke: 1.4 })}</span>
+    </span>
     <h3 class="ach-title">${a.title}<span class="sr-only"> (${status})</span></h3>
     <p class="ach-desc">${a.description || a.criteria}</p>
     ${a.unlocked

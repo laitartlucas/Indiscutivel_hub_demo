@@ -10,9 +10,9 @@ const TOP = 14;
 const BOTTOM = 6;
 
 /** Coordenadas dos pontos no viewBox (x espalhado de ponta a ponta; y do zero no chão até o maior valor no topo). */
-export function areaPoints(values) {
+export function areaPoints(values, scaleMax = null) {
   const list = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
-  const max = Math.max(0, ...list);
+  const max = scaleMax ?? Math.max(0, ...list);
   const step = list.length > 1 ? W / (list.length - 1) : 0;
   return list.map((v, i) => ({
     x: list.length > 1 ? Math.round(i * step * 10) / 10 : W / 2,
@@ -34,26 +34,33 @@ function smoothPath(pts) {
 }
 
 /**
- * `points`: [{ label, value, text }] na ordem do tempo; o último é o período atual (ponto dourado).
- * `summary`: [{ label, value }] mostrados acima do gráfico. `name`: o que o gráfico mede (rótulo do foco pelo teclado).
+ * `points`: [{ label, value, text, value2?, text2? }] na ordem do tempo; o último é o período atual (ponto dourado).
+ * Com `value2`, uma segunda linha (dourada, sem área) na MESMA escala, com os nomes de `names` na dica (ex.: Contratado e
+ * Recebido, como o "Total Sales Chart" do 21st.dev). `summary`: [{ label, value }] acima do gráfico. `name`: o que o gráfico
+ * mede (rótulo do foco pelo teclado).
  */
-export function areaChart({ id, points, summary = [], name }) {
-  const pts = areaPoints(points.map((p) => p.value));
+export function areaChart({ id, points, summary = [], name, names = null }) {
+  const two = points.some((p) => p.value2 !== undefined);
+  const scale = Math.max(0, ...points.flatMap((p) => [Number(p.value) || 0, two ? Number(p.value2) || 0 : 0]));
+  const pts = areaPoints(points.map((p) => p.value), scale);
+  const pts2 = two ? areaPoints(points.map((p) => p.value2), scale) : null;
   const line = smoothPath(pts);
   const last = pts[pts.length - 1];
   return html`<div class="ac">
     ${summary.length ? html`<dl class="ac-summary">${summary.map((s) => html`<div class="ac-stat"><dt>${s.label}</dt><dd>${s.value}</dd></div>`)}</dl>` : ''}
-    <div${attrs({ class: 'ac-plot', tabindex: '0', role: 'group', 'aria-label': `${name}: use as setas para ver cada ponto`, 'data-points': JSON.stringify(points.map((p, i) => ({ l: p.label, t: p.text, x: pts[i].x, y: pts[i].y }))) })}>
+    <div${attrs({ class: 'ac-plot', tabindex: '0', role: 'group', 'aria-label': `${name}: use as setas para ver cada ponto`, 'data-points': JSON.stringify(points.map((p, i) => ({ l: p.label, t: two && names ? `${names[0]}: ${p.text}` : p.text, t2: two ? `${names?.[1] ?? ''}: ${p.text2}` : undefined, x: pts[i].x, y: pts[i].y, y2: pts2?.[i].y }))) })}>
       <svg class="ac-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">
         <defs><linearGradient id="${id}-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" class="ac-stop-top"></stop><stop offset="100%" class="ac-stop-bottom"></stop></linearGradient></defs>
         <g class="ac-grid">${[TOP, (H - BOTTOM + TOP) / 2, H - BOTTOM].map((y) => html`<line x1="0" y1="${y}" x2="${W}" y2="${y}"></line>`)}</g>
         <path class="ac-area" fill="url(#${id}-fill)" d="${line} L${pts.length === 1 ? W : last.x} ${H - BOTTOM} L${pts.length === 1 ? 0 : pts[0].x} ${H - BOTTOM} Z"></path>
         <path class="ac-line" d="${line}"></path>
+        ${pts2 ? html`<path class="ac-line ac-line-2" d="${smoothPath(pts2)}"></path>` : ''}
         <line class="ac-guide" x1="0" y1="${TOP}" x2="0" y2="${H - BOTTOM}" hidden></line>
         <circle class="ac-hover" r="5" cx="0" cy="0" hidden></circle>
+        ${pts2 ? html`<circle class="ac-hover ac-hover-2" r="5" cx="0" cy="0" hidden></circle><circle class="ac-last ac-last-2" r="5" cx="${pts2[pts2.length - 1].x}" cy="${pts2[pts2.length - 1].y}"></circle>` : ''}
         <circle class="ac-last" r="5" cx="${last.x}" cy="${last.y}"></circle>
       </svg>
-      <div class="ac-tip" hidden><span class="ac-tip-label"></span><strong class="ac-tip-value"></strong></div>
+      <div class="ac-tip" hidden><span class="ac-tip-label"></span><strong class="ac-tip-value"></strong>${pts2 ? html`<strong class="ac-tip-value ac-tip-value-2"></strong>` : ''}</div>
     </div>
     <ol${attrs({ class: 'ac-axis', 'data-dense': points.length > 8 ? 'true' : false })} aria-hidden="true">${points.map(
       (p, i) => html`<li${attrs({ class: i === points.length - 1 ? 'is-current' : false, 'data-l': String(Math.round((pts[i].x / W) * 1000) / 10) })}>${p.label}</li>`,
@@ -79,7 +86,13 @@ export function bindAreaCharts(root) {
     if (!p) return;
     plot.dataset.index = String(index);
     const guide = plot.querySelector('.ac-guide');
-    const dot = plot.querySelector('.ac-hover');
+    const dot = plot.querySelector('.ac-hover:not(.ac-hover-2)');
+    const dot2 = plot.querySelector('.ac-hover-2');
+    if (dot2 && p.y2 !== undefined) {
+      dot2.setAttribute('cx', String(p.x));
+      dot2.setAttribute('cy', String(p.y2));
+      dot2.removeAttribute('hidden');
+    }
     guide.setAttribute('x1', String(p.x));
     guide.setAttribute('x2', String(p.x));
     dot.setAttribute('cx', String(p.x));
@@ -89,15 +102,17 @@ export function bindAreaCharts(root) {
     const tip = plot.querySelector('.ac-tip');
     tip.querySelector('.ac-tip-label').textContent = p.l;
     tip.querySelector('.ac-tip-value').textContent = p.t;
+    const second = tip.querySelector('.ac-tip-value-2');
+    if (second) second.textContent = p.t2 ?? '';
     tip.hidden = false;
     // Posição pela CSSOM (o CSP não aceita style="" no HTML); o balão não sai pelas bordas.
     const pct = (p.x / W) * 100;
     tip.style.left = `${Math.min(88, Math.max(12, pct))}%`;
-    tip.style.top = `${(p.y / H) * 100}%`;
+    tip.style.top = `${(Math.min(p.y, p.y2 ?? p.y) / H) * 100}%`;
   };
   const hide = (plot) => {
     plot.querySelector('.ac-guide')?.setAttribute('hidden', '');
-    plot.querySelector('.ac-hover')?.setAttribute('hidden', '');
+    for (const dot of plot.querySelectorAll('.ac-hover')) dot.setAttribute('hidden', '');
     const tip = plot.querySelector('.ac-tip');
     if (tip) tip.hidden = true;
     delete plot.dataset.index;

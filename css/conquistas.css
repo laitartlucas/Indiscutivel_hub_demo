@@ -246,3 +246,9 @@
 @media (max-width: 420px) {
   .ach-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* Selo da conquista (Achievement Badge): bloqueada com progresso ganha um anel com quanto falta. */
+.ach-badge { position: relative; display: grid; place-items: center; width: 76px; height: 76px; }
+.ach-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ach-ring-track { fill: none; stroke: var(--paper-3); stroke-width: 4; }
+.ach-ring-fill { fill: none; stroke: var(--gold-500); stroke-width: 4; stroke-linecap: round; }
+.ach-card.is-unlocked .ach-medal { background: radial-gradient(circle at 30% 25%, var(--green-700), var(--green-900) 70%); }

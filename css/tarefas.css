@@ -209,3 +209,9 @@
   .cal-card { margin-inline: -12px; border-inline-width: 0; border-radius: 0; }
 }
 .task-sub-late { color: var(--wine); font-weight: 700; }
+/* Foco de hoje com anel de progresso (Activity Card). */
+.dash-focus { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.dash-focus-ring { flex: none; width: 64px; height: 64px; }
+.dash-focus-track { fill: none; stroke: var(--paper-3); stroke-width: 12; }
+.dash-focus-fill { fill: none; stroke: var(--green-900); stroke-width: 12; stroke-linecap: round; transition: stroke-dasharray 0.8s var(--ease); }
+.dash-focus-pct { font-family: var(--font-sans); font-size: 22px; font-weight: 800; fill: var(--green-900); }

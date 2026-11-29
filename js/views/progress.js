@@ -4,6 +4,8 @@ import { attrs, html } from '../lib/html.js';
 import {
   formatXp,
   heatCells,
+  heatMonths,
+  heatStats,
   heatSummary,
   heatTitle,
   isEmpty,
@@ -84,11 +86,23 @@ function recentList(p) {
 
 function productivity(p) {
   const cells = heatCells(p.daily, p.today);
+  const stats = heatStats(p.daily, p.today);
+  const months = heatMonths(p.daily);
+  const days = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
   return html`<section class="growth-card" aria-labelledby="heat-title">
-    <div class="growth-card-head"><h2 id="heat-title">Produtividade</h2><span class="growth-card-note">12 semanas</span></div>
-    <div class="heat" role="img" aria-label="${heatSummary(p.daily, p.today)}">${cells.map(
-      (c) => html`<span${attrs({ class: `heat-cell${c.future ? ' is-future' : ''}`, 'data-level': c.future ? false : String(c.level), title: heatTitle(c) || false })}></span>`,
-    )}</div>
+    <div class="growth-card-head"><h2 id="heat-title">Constância</h2><span class="growth-card-note">12 semanas</span></div>
+    <dl class="heat-stats">
+      <div><dt>Sequência atual</dt><dd>${days(stats.current)}</dd></div>
+      <div><dt>Maior sequência</dt><dd>${days(stats.best)}</dd></div>
+      <div><dt>Dias com XP</dt><dd>${stats.activeDays}</dd></div>
+    </dl>
+    <div class="heat-wrap">
+      <span class="heat-months" aria-hidden="true">${months.map((m) => html`<span>${m}</span>`)}</span>
+      <span class="heat-days" aria-hidden="true"><span>S</span><span></span><span>Q</span><span></span><span>S</span><span></span><span>D</span></span>
+      <div class="heat" role="img" aria-label="${heatSummary(p.daily, p.today)} Sequência atual: ${days(stats.current)}; maior sequência: ${days(stats.best)}.">${cells.map(
+        (c) => html`<span${attrs({ class: `heat-cell${c.future ? ' is-future' : ''}${c.date === p.today ? ' is-today' : ''}`, 'data-level': c.future ? false : String(c.level), title: heatTitle(c) || false })}></span>`,
+      )}</div>
+    </div>
     <p class="heat-legend" aria-hidden="true">Menos${[0, 1, 2, 3].map((l) => html`<span class="heat-cell" data-level="${l}"></span>`)}Mais</p>
     <div class="xp-recent-block"><h3 class="eyebrow eyebrow-muted">XP recente</h3>${recentList(p)}</div>
   </section>`;

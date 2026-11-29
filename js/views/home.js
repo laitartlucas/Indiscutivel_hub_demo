@@ -47,6 +47,7 @@ import {
 } from '../lib/business.js';
 import { formatCount, rangeLabel as marketingRange } from '../lib/marketing.js';
 import { sourceLabel } from '../lib/sources.js';
+import { sparkline } from '../ui/kpi.js';
 import { barList, bindFilter, emptyGroup, filterBar, kpiGroup, readSaved, retryBlock, saveChoice } from './business-ui.js';
 import {
   formatResetDate,
@@ -126,7 +127,11 @@ function renderTodayTasks({ list, summary }, now) {
   if (ring.total === 0) {
     return html`<p class="dash-tasks-sum">Nenhuma tarefa com prazo hoje.</p>${lateNote}`;
   }
-  return html`<p class="dash-tasks-sum"><strong>${ring.done}/${ring.total}</strong> concluídas hoje</p>
+  const pct = Math.round((ring.done / ring.total) * 100);
+  return html`<div class="dash-focus">
+      <svg class="dash-focus-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="dash-focus-track" cx="60" cy="60" r="50"></circle><circle class="dash-focus-fill" cx="60" cy="60" r="50" stroke-dasharray="${ring.dash} ${ring.circumference}" transform="rotate(-90 60 60)"></circle><text class="dash-focus-pct" x="60" y="66" text-anchor="middle">${pct}%</text></svg>
+      <p class="dash-tasks-sum"><strong>${ring.done}/${ring.total}</strong> concluídas hoje</p>
+    </div>
     <ul class="recent-list">${list.data.map((t) => html`<li class="recent-item${t.status === 'done' ? ' is-done' : ''}"><span class="recent-item-name">${t.title}</span><span class="recent-item-meta${isOverdue(t, now) ? ' is-late' : ''}">${dueLabel(t, now)}</span></li>`)}</ul>${lateNote}`;
 }
 
@@ -158,12 +163,20 @@ function renderNextMove(summary, now) {
   </section>`;
 }
 
-function renderWon(summary) {
+function renderWon(summary, overviewPacked) {
   const won = summary?.won ?? { count: 0, total: '0.00' };
+  // Mini-gráfico das vendas ganhas por mês (como o "Area Chart Analytics Card" do 21st.dev), da tendência que o resumo do
+  // Comercial já traz: nenhuma chamada a mais. Sem tendência (ou sem venda nos 6 meses), o cartão fica como antes.
+  const months = overviewPacked?.status === 'ok' && Array.isArray(overviewPacked.value?.trend?.months) ? overviewPacked.value.trend.months : [];
+  const values = months.map((m) => Number(m?.won?.total ?? 0));
+  const trend = values.some((v) => v > 0)
+    ? html`<div class="dash-won-trend">${sparkline(values, { width: 220, height: 48 })}<p class="dash-won-trend-cap">Ganhas por mês · ${months[0].label} a ${months[months.length - 1].label}<span class="sr-only">: ${months.map((m, i) => `${m.label} ${formatMoneyCompact(values[i])}`).join(', ')}</span></p></div>`
+    : '';
   return html`<section class="dash-card dash-won" aria-labelledby="dash-won-title">
     <div class="dash-card-head"><h2 id="dash-won-title" class="eyebrow eyebrow-muted">Vendas ganhas</h2><a href="#/comercial/contatos?status=client">Ver clientes</a></div>
     <p class="dash-won-value">${formatMoneyCompact(won.total)}</p>
     <p class="dash-won-note">${won.count === 0 ? 'Nenhuma oportunidade ganha ainda.' : html`<strong>${plural(won.count, 'oportunidade ganha', 'oportunidades ganhas')}</strong>`}</p>
+    ${trend}
   </section>`;
 }
 
@@ -473,7 +486,7 @@ export function renderHome({ root, session, api, navigate }) {
     }
     const summary = packed.value;
     mount(nextMoveEl, renderNextMove(summary, now));
-    mount(wonEl, renderWon(summary));
+    mount(wonEl, renderWon(summary, overviewPacked));
     mount(dealKpisEl, renderDealKpis(summary));
     mount(funnelEl, renderFunnel(summary, overviewPacked));
     applyFunnelWidths();

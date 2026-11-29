@@ -82,6 +82,10 @@ export function journeyCard(journey, { title = 'Minha jornada', headingId = uid(
   const range = phaseRangeText(currentInfo?.range);
   return html`<section class="growth-card jr-card" aria-labelledby="${headingId}">
     <div class="growth-card-head"><h2 id="${headingId}">${title}</h2>${action || html`<span class="growth-card-note">${phaseTitle(current.phase)}</span>`}</div>
+    <div class="jr-progress" role="img" aria-label="Fase ${current.phase} de 4 da mentoria">
+      <span class="jr-progress-cap">Fase ${phaseNumber(current.phase)} de 04</span>
+      <span${attrs({ class: `jr-progress-track is-p${Math.min(4, Math.max(1, current.phase))}` })}><span class="jr-progress-fill"></span></span>
+    </div>
     ${stepper(current.phase, details, { goals: audience === 'student' })}
     <div class="jr-current">
       <p class="jr-current-cap">Fase atual</p>

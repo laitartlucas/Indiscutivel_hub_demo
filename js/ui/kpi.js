@@ -6,12 +6,12 @@ import { icon } from '../ih-icons.js';
 // Cartões de números com variação e mini-gráfico (inspirados no "Kpi Counter" e no "Sparkline" do 21st.dev, refeitos no
 // design kit do Hub, sem biblioteca). O mini-gráfico é decorativo (aria-hidden): a variação tem frase própria para leitor de tela.
 
-const W = 64;
-const H = 24;
+const SW = 64;
+const SH = 24;
 const PAD = 2.5;
 
 /** Pontos do mini-gráfico (x de 0 a W, y invertido com respiro de PAD). Série toda zero = linha no chão. */
-export function sparkPoints(values) {
+export function sparkPoints(values, W = SW, H = SH) {
   const list = values.map((v) => (Number.isFinite(v) ? v : 0));
   if (list.length < 2) return [];
   const max = Math.max(...list);
@@ -21,9 +21,9 @@ export function sparkPoints(values) {
   return list.map((v, i) => ({ x: Math.round(i * step * 10) / 10, y: Math.round((H - PAD - ((v - min) / span) * (H - PAD * 2)) * 10) / 10 }));
 }
 
-/** Mini-gráfico em área com o último ponto marcado. `null` quando não há série. */
-export function sparkline(values) {
-  const pts = sparkPoints(values);
+/** Mini-gráfico em área com o último ponto marcado; vazio sem série. `width`/`height` mudam o tamanho (sem distorcer). */
+export function sparkline(values, { width: W = SW, height: H = SH } = {}) {
+  const pts = sparkPoints(values, W, H);
   if (!pts.length) return '';
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
   const last = pts[pts.length - 1];

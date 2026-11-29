@@ -89,6 +89,38 @@ export function heatSummary(daily, today) {
   return `Mapa de produtividade das últimas 12 semanas: ${active.length} ${active.length === 1 ? 'dia' : 'dias'} com XP, ${formatXp(total)} XP no total. Melhor dia: ${dayMonth(best.date)}, ${formatXp(best.xp)} XP.`;
 }
 
+/**
+ * Constância no mapa (como o "Heat Calendar" do 21st.dev): dias com XP, sequência atual (termina hoje, ou ontem se hoje
+ * ainda não pontuou) e a maior sequência das 12 semanas. Só dias até hoje contam.
+ */
+export function heatStats(daily, today) {
+  const past = daily.filter((d) => d.date <= today);
+  let best = 0;
+  let run = 0;
+  for (const d of past) {
+    run = d.xp > 0 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  let current = 0;
+  for (let i = past.length - 1; i >= 0; i--) {
+    if (past[i].xp > 0) current++;
+    else if (i === past.length - 1 && past[i].date === today) continue; // hoje ainda pode pontuar
+    else break;
+  }
+  return { activeDays: past.filter((d) => d.xp > 0).length, current, best, total: past.reduce((n, d) => n + d.xp, 0) };
+}
+
+/** Rótulo de mês de cada semana (coluna) do mapa: o mês aparece na semana em que ele começa (e na primeira coluna). */
+export function heatMonths(daily) {
+  const weeks = [];
+  for (let i = 0; i < daily.length; i += 7) weeks.push(daily.slice(i, i + 7));
+  return weeks.map((w, i) => {
+    const first = w.find((d) => d.date.slice(8, 10) === '01');
+    if (first) return monthShort(first.date);
+    return i === 0 ? monthShort(w[0].date) : '';
+  });
+}
+
 /** Dica (title) de cada dia do mapa. */
 export function heatTitle(cell) {
   if (cell.future) return '';

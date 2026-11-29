@@ -1,7 +1,7 @@
 import { attrs, html } from '../lib/html.js';
 import { formatMoney } from '../../shared/money.js';
 import { shortDate } from '../lib/format.js';
-import { sumValues, temperatureLabel, temperatureTone } from '../lib/commercial.js';
+import { stageAge, sumValues, temperatureLabel, temperatureTone } from '../lib/commercial.js';
 import { badge } from './components.js';
 import { actionMenu } from './menu.js';
 
@@ -31,6 +31,7 @@ export function dealCard({ deal, stages }) {
   const name = deal.personName ?? 'Contato';
   const otherStages = (stages ?? []).filter((stage) => stage.id !== deal.stageId);
   const updated = deal.updatedAt ? new Date(deal.updatedAt) : null;
+  const age = stageAge(deal);
   const menu = actionMenu({
     label: `Mais ações de ${name}`,
     id: deal.id,
@@ -53,7 +54,9 @@ export function dealCard({ deal, stages }) {
     <p class="kanban-card-value">${formatMoney(deal.value)}</p>
     <div class="kanban-card-foot">
       ${deal.temperature ? badge(temperatureLabel(deal.temperature), temperatureTone(deal.temperature)) : html`<span></span>`}
-      ${updated && !Number.isNaN(updated.getTime()) ? html`<span class="kanban-card-date">${shortDate.format(updated)}</span>` : ''}
+      ${age
+        ? html`<span${attrs({ class: `kanban-card-age is-${age.tone}`, title: updated && !Number.isNaN(updated.getTime()) ? `Última alteração: ${shortDate.format(updated)}` : false })}>${age.text}</span>`
+        : updated && !Number.isNaN(updated.getTime()) ? html`<span class="kanban-card-date">${shortDate.format(updated)}</span>` : ''}
     </div>
   </li>`;
 }

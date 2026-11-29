@@ -179,3 +179,12 @@
   .data-table td.cell-primary .mp-student-text { min-width: 160px; }
   .mp-student-name { overflow-wrap: normal; word-break: normal; }
 }
+/* Progresso das fases (Project Progress Card): onde a aluna está no caminho de 4 fases. */
+.jr-progress { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 12px; }
+.jr-progress-cap { font-size: var(--fs-eyebrow); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-text); }
+.jr-progress-track { position: relative; height: 6px; border-radius: 999px; background: var(--paper-3); overflow: hidden; }
+.jr-progress-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--green-900), var(--gold-500)); transition: width 0.8s var(--ease); }
+.jr-progress-track.is-p1 .jr-progress-fill { width: 25%; }
+.jr-progress-track.is-p2 .jr-progress-fill { width: 50%; }
+.jr-progress-track.is-p3 .jr-progress-fill { width: 75%; }
+.jr-progress-track.is-p4 .jr-progress-fill { width: 100%; }

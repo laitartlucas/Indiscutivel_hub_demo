@@ -33,6 +33,9 @@ function retryBlock(error, action) {
   return html`<div class="stack">${alert({ tone: 'danger', message: describeError(error) })}<div class="row">${button({ label: 'Tentar de novo', variant: 'ghost', extra: { 'data-action': action } })}</div></div>`;
 }
 
+/** Ícone de cada tipo de meta no cartão (como o "Progress Card" do 21st.dev). */
+const GOAL_ICONS = { revenue: 'dollar', deals_won: 'handshake', new_leads: 'leads', tasks_done: 'tarefas', new_people: 'contatos' };
+
 function goalCard(goal, month, dark) {
   const meta = statusMeta(goal.status);
   const pace = paceText(goal, month);
@@ -41,6 +44,7 @@ function goalCard(goal, month, dark) {
   const targetText = formatGoalValue(goal.metric, goal.target);
   return html`<article${attrs({ class: `goal-card${dark ? ' goal-card--dark' : ''}`, 'data-goal-id': goal.id })}>
     <div class="goal-top">
+      <span class="goal-icon" aria-hidden="true">${icon(GOAL_ICONS[goal.metric] ?? 'metas', { size: 18, stroke: 1.8 })}</span>
       <div class="goal-top-main"><h3 class="goal-label">${goal.label}</h3><span class="goal-status is-${meta.tone}">${meta.label}</span></div>
       <span class="goal-pct" aria-label="${goal.pct}% da meta">${goal.pct}%</span>
       <span class="goal-menu">${actionMenu({

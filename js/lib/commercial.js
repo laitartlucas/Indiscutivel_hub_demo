@@ -384,3 +384,17 @@ export function contactPayload(values) {
   if ('tags' in values) body.tags = parseTags(values.tags);
   return body;
 }
+
+/**
+ * Há quanto tempo a oportunidade ABERTA está na etapa atual (campo `stageSince`), para o selo do cartão do pipeline (como o
+ * Kanban de referência do 21st.dev): até 6 dias neutro, 7 a 13 atenção, 14 ou mais parada. Fechada ou sem a data: null.
+ */
+export function stageAge(deal, now = new Date()) {
+  if (!deal || deal.status !== 'open' || !deal.stageSince) return null;
+  const since = new Date(deal.stageSince);
+  if (Number.isNaN(since.getTime())) return null;
+  const days = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 86_400_000));
+  const tone = days >= 14 ? 'bad' : days >= 7 ? 'warn' : 'neutral';
+  const text = days === 0 ? 'Entrou hoje' : days === 1 ? '1 dia na etapa' : `${days} dias na etapa`;
+  return { days, tone, text };
+}

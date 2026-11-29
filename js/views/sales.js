@@ -47,6 +47,14 @@ const rowMenu = (row) =>
     ],
   });
 
+/** Recebido com uma barrinha de quanto da venda já entrou (o número continua sendo a informação; a barra é visual). */
+function receivedCell(row) {
+  const total = Number(row.finalValue) || 0;
+  const pct = total > 0 ? Math.min(100, Math.max(0, Math.round((Number(row.received) / total) * 100))) : 0;
+  if (row.status === 'cancelled' || total === 0) return money(row.received);
+  return html`<span class="fin-recv">${money(row.received)}<svg class="fin-recv-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="fin-recv-track" width="100" height="4" rx="2"></rect><rect${attrs({ class: `fin-recv-fill${pct >= 100 ? ' is-full' : ''}`, width: String(pct), height: '4', rx: '2' })}></rect></svg><span class="sr-only"> (${pct}% da venda)</span></span>`;
+}
+
 const COLUMNS = [
   {
     key: 'description',
@@ -55,7 +63,7 @@ const COLUMNS = [
   },
   { key: 'closedOn', label: 'Data da venda', nowrap: true, optional: true, render: (row) => formatDateOnly(row.closedOn) },
   { key: 'finalValue', label: 'Valor', align: 'end', nowrap: true, render: (row) => money(row.finalValue) },
-  { key: 'received', label: 'Recebido', align: 'end', nowrap: true, render: (row) => money(row.received) },
+  { key: 'received', label: 'Recebido', align: 'end', nowrap: true, render: receivedCell },
   { key: 'pending', label: 'Saldo', align: 'end', nowrap: true, render: (row) => (row.status === 'cancelled' ? '—' : money(row.pending)) },
   { key: 'nextDueOn', label: 'Próximo vencimento', nowrap: true, optional: true, render: (row) => (row.nextDueOn && row.status !== 'cancelled' ? formatDateOnly(row.nextDueOn) : '—') },
   { key: 'financialStatus', label: 'Situação', nowrap: true, render: (row) => saleStatusBadge(row.financialStatus) },

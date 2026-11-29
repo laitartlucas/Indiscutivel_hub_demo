@@ -26,11 +26,14 @@ import { renderTeamHome } from './team-home.js';
 import { formatAverage, formatCount } from '../../shared/active-students.js';
 import { mountRevenueHighlights } from './revenue-ui.js';
 import { buildQuery } from '../lib/query.js';
-import { achievementKindLabel, commercialItems, financeItems, isBusinessPeriod, marketingItems, phaseBars, shortDate } from '../lib/business.js';
+import { achievementKindLabel, commercialItems, financeItems, isBusinessPeriod, marketingItems, phaseBars } from '../lib/business.js';
 import { formatCount as countText } from '../lib/marketing.js';
 import { money } from '../lib/finance.js';
 import { dataTable } from '../ui/table.js';
-import { barList, bindFilter, filterBar, kpiGroup, readSaved, retryBlock, saveChoice } from './business-ui.js';
+import { bindDonuts, donut } from '../ui/donut.js';
+import { rankList } from '../ui/rank.js';
+import { timeline } from '../ui/timeline.js';
+import { bindFilter, filterBar, kpiGroup, readSaved, retryBlock, saveChoice } from './business-ui.js';
 
 // Quem está vendo (a proprietária pode tudo; a equipe só o que o papel permite). O servidor confere de novo em cada rota.
 let viewer = null;
@@ -224,13 +227,18 @@ function renderHighlights(overview) {
   return html`<div class="dash-card-head"><h2 id="mp-highlights-title">Destaques da semana</h2><a href="#/alunas">Ver alunas</a></div>
     ${rows.length === 0
       ? emptyState({ title: 'Sem destaques ainda.', message: 'Quem mais evoluir nesta semana aparece aqui.' })
-      : html`<ul class="mp-highlights" aria-labelledby="mp-highlights-title">${rows.map(
-          (h) => html`<li><a class="mp-hl" href="#/alunas/${encodeURIComponent(h.id)}">
-            <span class="mp-hl-avatar" aria-hidden="true">${h.avatarUrl ? avatarContent(h.name, h.avatarUrl) : initials(h.name)}</span>
-            <span class="mp-hl-text"><span class="mp-hl-name">${h.name}</span><span class="mp-hl-sub">${levelText(h.level.n)} · ${h.level.name} · ${h.label}</span></span>
-            <span class="mp-hl-xp">+${h.weekXp.toLocaleString('pt-BR')} XP<span class="sr-only"> na semana</span></span>
-          </a></li>`,
-        )}</ul>`}`;
+      : rankList({
+          label: 'Destaques da semana',
+          rows: rows.map((h) => ({
+            href: `#/alunas/${encodeURIComponent(h.id)}`,
+            name: h.name,
+            avatar: html`${h.avatarUrl ? avatarContent(h.name, h.avatarUrl) : initials(h.name)}`,
+            sub: `${levelText(h.level.n)} · ${h.level.name} · ${h.label}`,
+            value: h.weekXp,
+            valueText: `+${h.weekXp.toLocaleString('pt-BR')} XP`,
+            valueSr: 'na semana',
+          })),
+        })}`;
 }
 
 // ---------------------------------------------------------------- Entrega 7: jornada do período (students.view)
@@ -255,7 +263,7 @@ function renderJourneyPeriod(data) {
       <h3 class="fin-mini-title">Alunas por fase</h3>
       ${total === 0
         ? html`<p class="muted od-none">Nenhuma aluna ativa com fase registrada.</p>`
-        : barList({ caption: 'Alunas ativas por fase da jornada', valueHeader: 'Alunas', rows: bars.map((b) => ({ label: `${String(b.phase).padStart(2, '0')} · ${b.label}`, value: b.count, width: b.width })) })}
+        : donut({ id: 'mp-phases', unit: 'alunas', caption: 'Alunas ativas por fase da jornada', items: bars.map((b) => ({ label: `${String(b.phase).padStart(2, '0')} · ${b.label}`, value: b.count })) })}
       <div class="mp-mini-stats">
         ${miniStat('Desafios concluídos', countText(data.challenges.completedInPeriod ?? 0), 'conclusões no período')}
         ${miniStat('Desafios ativos', countText(data.challenges.active ?? 0), 'em andamento hoje')}
@@ -266,9 +274,15 @@ function renderJourneyPeriod(data) {
       <h3 class="fin-mini-title">Conquistas recentes</h3>
       ${achievements.length === 0
         ? html`<p class="muted od-none">Nenhuma conquista desbloqueada no período.</p>`
-        : html`<ul class="mp-achv">${achievements.map(
-            (a) => html`<li><span class="mp-achv-main"><a class="mp-achv-name" href="#/alunas/${encodeURIComponent(a.studentId)}">${a.studentName}</a><span class="mp-achv-sub">${achievementKindLabel(a.kind)}: ${a.title}</span></span><span class="mp-achv-when">${shortDate(a.at)}</span></li>`,
-          )}</ul>`}
+        : timeline({
+            label: 'Conquistas recentes',
+            items: achievements.map((a) => ({
+              at: a.at,
+              tone: a.kind === 'milestone' ? 'gold' : 'green',
+              title: html`<a class="mp-achv-name" href="#/alunas/${encodeURIComponent(a.studentId)}">${a.studentName}</a>`,
+              sub: `${achievementKindLabel(a.kind)}: ${a.title}`,
+            })),
+          })}
     </div>
   </div>`;
 }
@@ -426,6 +440,7 @@ export function renderMentoraHome({ root, session, api, navigate }) {
     </div>`,
   });
 
+  const unbindDonuts = bindDonuts(root);
   const el = {
     green: root.querySelector('#mp-green'),
     attention: root.querySelector('#mp-attention'),
@@ -543,6 +558,7 @@ export function renderMentoraHome({ root, session, api, navigate }) {
 
   return () => {
     disposed = true;
+    unbindDonuts();
     disposeRevenue();
     dispose();
   };
