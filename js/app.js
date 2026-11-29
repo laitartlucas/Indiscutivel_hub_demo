@@ -13,64 +13,11 @@ import { button } from './ui/components.js';
 import { installMenus } from './ui/menu.js';
 import { configureTopbar } from './ui/topbar.js';
 import { announceXp } from './lib/xp.js';
-import { renderActivate } from './views/activate.js';
-import { renderActivated } from './views/activated.js';
-import { renderAccountPassword } from './views/account-password.js';
-import { renderChangePassword } from './views/change-password.js';
-import { renderCalendar } from './views/calendar.js';
-import { renderCommercialActivities } from './views/commercial-activities.js';
-import { renderCommercialOverview } from './views/commercial-overview.js';
-import { renderContactDetail } from './views/contact-detail.js';
-import { renderContacts } from './views/contacts.js';
-import { renderOpportunityDetail } from './views/opportunity-detail.js';
-import { renderPipeline } from './views/pipeline.js';
-import { renderFirstAccess } from './views/first-access.js';
-import { renderHome } from './views/home.js';
-import { renderGoals } from './views/goals.js';
-import { renderAchievements } from './views/achievements.js';
-import { renderChallenges } from './views/challenges.js';
-import { renderChallengeDetail } from './views/challenge-detail.js';
-import { renderMentoraAchievements } from './views/mentora-achievements.js';
-import { renderFollowup } from './views/followup.js';
-import { renderMentoraChallenges } from './views/mentora-challenges.js';
-import { renderMentoraChallengeDetail } from './views/mentora-challenge-detail.js';
-import { renderMentoraCheckins } from './views/mentora-checkins.js';
-import { renderMentoraValidations } from './views/mentora-validations.js';
-import { renderMentoraReports } from './views/mentora-reports.js';
-import { renderMentoraRevenue } from './views/mentora-revenue.js';
-import { renderRevenue } from './views/revenue.js';
-import { renderHelp } from './views/help.js';
 import { renderLoading } from './views/loading.js';
-import { renderNotifications } from './views/notifications.js';
-import { renderPrivacy, renderTerms } from './views/legal.js';
 import { renderLogin } from './views/login.js';
-import { renderMentoraHome } from './views/mentora-home.js';
 import { renderNotFound } from './views/not-found.js';
-import { renderProgress } from './views/progress.js';
-import { renderRanking } from './views/ranking.js';
-import { renderReports } from './views/reports.js';
-import { renderProfile } from './views/profile.js';
-import { renderRecover } from './views/recover.js';
-import { renderReset } from './views/reset.js';
-import { renderProducts } from './views/products.js';
-import { renderCampaignDetail } from './views/campaign-detail.js';
-import { renderCampaigns } from './views/campaigns.js';
-import { renderInstagram } from './views/instagram.js';
-import { renderMarketingOverview } from './views/marketing-overview.js';
-import { renderMarketingSpend } from './views/marketing-spend.js';
-import { renderReceivables } from './views/receivables.js';
-import { renderSaleDetail } from './views/sale-detail.js';
-import { renderSales } from './views/sales.js';
-import { renderSettings } from './views/settings.js';
-import { renderSettingsMentora } from './views/settings-mentora.js';
-import { renderStudentProfile } from './views/student-profile.js';
-import { renderStudents } from './views/students.js';
-import { renderStyleguide } from './views/styleguide.js';
-import { renderTeam } from './views/team.js';
-import { renderPermissions } from './views/permissions.js';
 import { DENIED_MESSAGE } from './lib/permissions.js';
 import { toast } from './ui/toast.js';
-import { renderTasks } from './views/tasks.js';
 
 installMenus();
 
@@ -81,6 +28,7 @@ const api = createApi({ onUnauthorized: () => session.expire(), onXp: announceXp
 const session = createSession(api, {
   beforeReady: (user) => {
     if (user.mustChangePassword) return undefined;
+    preloadViewFor(user);
     const jobs = [loadAccount(api)];
     if (user.role === 'user') jobs.push(loadFunnels(api), loadSources(api));
     return Promise.all(jobs);
@@ -106,70 +54,164 @@ session.subscribe((state) => {
   }
 });
 
+/**
+ * Telas carregadas sob demanda: o primeiro acesso baixa só o núcleo do app e a tela aberta (antes, as ~80 telas iam juntas
+ * na primeira carga). Depois que a tela fica pronta, as telas do menu são buscadas em segundo plano (prefetchMenuViews),
+ * então a troca de tela continua imediata. O módulo carregado fica guardado: a tela renderiza síncrona dali em diante.
+ */
+function lazyView(path, name) {
+  const entry = {
+    lazy: true,
+    ready: null,
+    pending: null,
+    load() {
+      if (!entry.pending) preloadModuleDeps(path);
+      entry.pending ??= import(path).then(
+        (module) => (entry.ready = module[name]),
+        (error) => {
+          entry.pending = null; // tenta de novo na próxima vez (rede instável)
+          throw error;
+        },
+      );
+      return entry.pending;
+    },
+  };
+  return entry;
+}
+
+/**
+ * O servidor descreve, para cada tela, os módulos que ela traz além do núcleo (bloco #module-deps, índices das chaves do import
+ * map). Ao abrir a tela, todos são pedidos de uma vez (modulepreload), em vez de um nível de import por vez. Sem o bloco (a
+ * versão de demonstração, estática), nada muda.
+ */
+let moduleDeps;
+const preloadedDeps = new Set();
+function preloadModuleDeps(path) {
+  try {
+    if (moduleDeps === undefined) {
+      const map = JSON.parse(document.querySelector('script[type="importmap"]')?.textContent || 'null');
+      const deps = JSON.parse(document.getElementById('module-deps')?.textContent || 'null');
+      moduleDeps = map?.imports && deps?.views ? { urls: Object.values(map.imports), views: deps.views } : null;
+    }
+    if (!moduleDeps) return;
+    for (const index of moduleDeps.views[new URL(path, import.meta.url).pathname] ?? []) {
+      const href = moduleDeps.urls[index];
+      if (!href || preloadedDeps.has(href)) continue;
+      preloadedDeps.add(href);
+      const link = document.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = href;
+      document.head.append(link);
+    }
+  } catch {
+    // só uma antecipação: o import() abaixo busca o que faltar
+  }
+}
+
 const VIEWS = {
   loading: { render: renderLoading, title: 'Carregando' },
   login: { render: renderLogin, title: 'Entrar' },
   loginMentora: { render: (ctx) => renderLogin({ ...ctx, variant: 'mentora' }), title: 'Entrar — mentoria' },
-  firstAccess: { render: renderFirstAccess, title: 'Primeiro acesso' },
-  recover: { render: renderRecover, title: 'Esqueci minha senha' },
-  reset: { render: renderReset, title: 'Redefinir senha' },
-  terms: { render: renderTerms, title: 'Termos de uso' },
-  privacy: { render: renderPrivacy, title: 'Política de privacidade' },
-  activated: { render: renderActivated, title: 'Acesso ativado' },
-  changePassword: { render: renderChangePassword, title: 'Defina uma nova senha' },
-  activate: { render: renderActivate, title: 'Ativar conta' },
-  home: { render: renderHome, title: 'Painel' },
-  mentoraHome: { render: renderMentoraHome, title: 'Painel' },
-  students: { render: renderStudents, title: 'Minhas alunas' },
-  studentProfile: { render: renderStudentProfile, title: 'Aluna' },
-  profile: { render: renderProfile, title: 'Meu perfil' },
-  products: { render: renderProducts, title: 'Produtos' },
-  commercialOverview: { render: renderCommercialOverview, title: 'Comercial' },
-  contacts: { render: renderContacts, title: 'Contatos' },
-  contactDetail: { render: renderContactDetail, title: 'Contato' },
-  pipeline: { render: renderPipeline, title: 'Pipeline' },
-  opportunityDetail: { render: renderOpportunityDetail, title: 'Oportunidade' },
-  activities: { render: renderCommercialActivities, title: 'Atividades' },
-  sales: { render: renderSales, title: 'Vendas' },
-  saleDetail: { render: renderSaleDetail, title: 'Venda' },
-  receivables: { render: renderReceivables, title: 'A receber' },
-  marketingOverview: { render: renderMarketingOverview, title: 'Marketing' },
-  campaigns: { render: renderCampaigns, title: 'Campanhas' },
-  campaignDetail: { render: renderCampaignDetail, title: 'Campanha' },
-  marketingSpend: { render: renderMarketingSpend, title: 'Investimentos' },
-  instagram: { render: renderInstagram, title: 'Instagram' },
-  settings: { render: renderSettings, title: 'Configurações' },
-  settingsMentora: { render: renderSettingsMentora, title: 'Configurações' },
-  accountPassword: { render: renderAccountPassword, title: 'Alterar senha' },
-  tasks: { render: renderTasks, title: 'Tarefas' },
-  help: { render: renderHelp, title: 'Central de ajuda' },
-  notifications: { render: renderNotifications, title: 'Notificações' },
-  calendar: { render: renderCalendar, title: 'Calendário' },
-  goals: { render: renderGoals, title: 'Metas' },
-  revenue: { render: renderRevenue, title: 'Meu faturamento' },
-  progress: { render: renderProgress, title: 'Meu progresso' },
-  ranking: { render: renderRanking, title: 'Evolução da comunidade' },
-  reports: { render: renderReports, title: 'Relatórios' },
-  achievements: { render: renderAchievements, title: 'Conquistas' },
-  challenges: { render: renderChallenges, title: 'Desafios' },
-  challengeDetail: { render: renderChallengeDetail, title: 'Desafio' },
-  mentoraAchievements: { render: renderMentoraAchievements, title: 'Conquistas' },
-  mentoraChallenges: { render: renderMentoraChallenges, title: 'Desafios' },
-  mentoraChallengeDetail: { render: renderMentoraChallengeDetail, title: 'Desafio' },
-  mentoraCheckins: { render: renderMentoraCheckins, title: 'Check-ins' },
-  mentoraValidations: { render: renderMentoraValidations, title: 'Validações' },
-  followup: { render: renderFollowup, title: 'Acompanhamento' },
-  mentoraRevenue: { render: renderMentoraRevenue, title: 'Faturamento das alunas' },
-  mentoraReports: { render: renderMentoraReports, title: 'Relatórios da mentoria' },
-  team: { render: renderTeam, title: 'Equipe' },
-  permissions: { render: renderPermissions, title: 'Permissões' },
-  styleguide: { render: renderStyleguide, title: 'Guia de componentes' },
+  firstAccess: { render: lazyView('./views/first-access.js', 'renderFirstAccess'), title: 'Primeiro acesso' },
+  recover: { render: lazyView('./views/recover.js', 'renderRecover'), title: 'Esqueci minha senha' },
+  reset: { render: lazyView('./views/reset.js', 'renderReset'), title: 'Redefinir senha' },
+  terms: { render: lazyView('./views/legal.js', 'renderTerms'), title: 'Termos de uso' },
+  privacy: { render: lazyView('./views/legal.js', 'renderPrivacy'), title: 'Política de privacidade' },
+  activated: { render: lazyView('./views/activated.js', 'renderActivated'), title: 'Acesso ativado' },
+  changePassword: { render: lazyView('./views/change-password.js', 'renderChangePassword'), title: 'Defina uma nova senha' },
+  activate: { render: lazyView('./views/activate.js', 'renderActivate'), title: 'Ativar conta' },
+  home: { render: lazyView('./views/home.js', 'renderHome'), title: 'Painel' },
+  mentoraHome: { render: lazyView('./views/mentora-home.js', 'renderMentoraHome'), title: 'Painel' },
+  students: { render: lazyView('./views/students.js', 'renderStudents'), title: 'Minhas alunas' },
+  studentProfile: { render: lazyView('./views/student-profile.js', 'renderStudentProfile'), title: 'Aluna' },
+  profile: { render: lazyView('./views/profile.js', 'renderProfile'), title: 'Meu perfil' },
+  products: { render: lazyView('./views/products.js', 'renderProducts'), title: 'Produtos' },
+  commercialOverview: { render: lazyView('./views/commercial-overview.js', 'renderCommercialOverview'), title: 'Comercial' },
+  contacts: { render: lazyView('./views/contacts.js', 'renderContacts'), title: 'Contatos' },
+  contactDetail: { render: lazyView('./views/contact-detail.js', 'renderContactDetail'), title: 'Contato' },
+  pipeline: { render: lazyView('./views/pipeline.js', 'renderPipeline'), title: 'Pipeline' },
+  opportunityDetail: { render: lazyView('./views/opportunity-detail.js', 'renderOpportunityDetail'), title: 'Oportunidade' },
+  activities: { render: lazyView('./views/commercial-activities.js', 'renderCommercialActivities'), title: 'Atividades' },
+  sales: { render: lazyView('./views/sales.js', 'renderSales'), title: 'Vendas' },
+  saleDetail: { render: lazyView('./views/sale-detail.js', 'renderSaleDetail'), title: 'Venda' },
+  receivables: { render: lazyView('./views/receivables.js', 'renderReceivables'), title: 'A receber' },
+  marketingOverview: { render: lazyView('./views/marketing-overview.js', 'renderMarketingOverview'), title: 'Marketing' },
+  campaigns: { render: lazyView('./views/campaigns.js', 'renderCampaigns'), title: 'Campanhas' },
+  campaignDetail: { render: lazyView('./views/campaign-detail.js', 'renderCampaignDetail'), title: 'Campanha' },
+  marketingSpend: { render: lazyView('./views/marketing-spend.js', 'renderMarketingSpend'), title: 'Investimentos' },
+  instagram: { render: lazyView('./views/instagram.js', 'renderInstagram'), title: 'Instagram' },
+  settings: { render: lazyView('./views/settings.js', 'renderSettings'), title: 'Configurações' },
+  settingsMentora: { render: lazyView('./views/settings-mentora.js', 'renderSettingsMentora'), title: 'Configurações' },
+  accountPassword: { render: lazyView('./views/account-password.js', 'renderAccountPassword'), title: 'Alterar senha' },
+  tasks: { render: lazyView('./views/tasks.js', 'renderTasks'), title: 'Tarefas' },
+  help: { render: lazyView('./views/help.js', 'renderHelp'), title: 'Central de ajuda' },
+  notifications: { render: lazyView('./views/notifications.js', 'renderNotifications'), title: 'Notificações' },
+  calendar: { render: lazyView('./views/calendar.js', 'renderCalendar'), title: 'Calendário' },
+  goals: { render: lazyView('./views/goals.js', 'renderGoals'), title: 'Metas' },
+  revenue: { render: lazyView('./views/revenue.js', 'renderRevenue'), title: 'Meu faturamento' },
+  progress: { render: lazyView('./views/progress.js', 'renderProgress'), title: 'Meu progresso' },
+  ranking: { render: lazyView('./views/ranking.js', 'renderRanking'), title: 'Evolução da comunidade' },
+  reports: { render: lazyView('./views/reports.js', 'renderReports'), title: 'Relatórios' },
+  achievements: { render: lazyView('./views/achievements.js', 'renderAchievements'), title: 'Conquistas' },
+  challenges: { render: lazyView('./views/challenges.js', 'renderChallenges'), title: 'Desafios' },
+  challengeDetail: { render: lazyView('./views/challenge-detail.js', 'renderChallengeDetail'), title: 'Desafio' },
+  mentoraAchievements: { render: lazyView('./views/mentora-achievements.js', 'renderMentoraAchievements'), title: 'Conquistas' },
+  mentoraChallenges: { render: lazyView('./views/mentora-challenges.js', 'renderMentoraChallenges'), title: 'Desafios' },
+  mentoraChallengeDetail: { render: lazyView('./views/mentora-challenge-detail.js', 'renderMentoraChallengeDetail'), title: 'Desafio' },
+  mentoraCheckins: { render: lazyView('./views/mentora-checkins.js', 'renderMentoraCheckins'), title: 'Check-ins' },
+  mentoraValidations: { render: lazyView('./views/mentora-validations.js', 'renderMentoraValidations'), title: 'Validações' },
+  followup: { render: lazyView('./views/followup.js', 'renderFollowup'), title: 'Acompanhamento' },
+  mentoraRevenue: { render: lazyView('./views/mentora-revenue.js', 'renderMentoraRevenue'), title: 'Faturamento das alunas' },
+  mentoraReports: { render: lazyView('./views/mentora-reports.js', 'renderMentoraReports'), title: 'Relatórios da mentoria' },
+  team: { render: lazyView('./views/team.js', 'renderTeam'), title: 'Equipe' },
+  permissions: { render: lazyView('./views/permissions.js', 'renderPermissions'), title: 'Permissões' },
+  styleguide: { render: lazyView('./views/styleguide.js', 'renderStyleguide'), title: 'Guia de componentes' },
   notFound: { render: renderNotFound, title: 'Página não encontrada' },
 };
 
 let cleanup = null;
 let lastKey = null;
+/** Cada render() reserva um número: só o mais recente pode concluir uma tela que estava baixando. */
+let renderSeq = 0;
 let fatal = false;
+
+/** A tela que vai abrir começa a baixar junto com as leituras do beforeReady (e não só depois delas). Nunca falha a entrada. */
+function preloadViewFor(user) {
+  try {
+    const route = resolveRoute(parsePath(location.hash), { status: 'authenticated', user, reason: null });
+    const view = route.view ? VIEWS[route.view] : null;
+    if (view?.render?.lazy) view.render.load().catch(() => {});
+  } catch {
+    // só uma antecipação
+  }
+}
+
+/**
+ * Depois da primeira tela pronta, em segundo plano: baixa as telas que o menu oferece a quem entrou (o mesmo roteador decide
+ * para onde cada link leva). Uma vez por sessão. Espera a tela terminar de carregar os dados (nada de esqueleto nem
+ * aria-busy no <main>, até ~10 s) para não disputar a rede do celular com ela; sem requestIdleCallback (Safari), um atraso.
+ */
+let prefetched = false;
+function whenSettled(fn, tries = 20) {
+  const busy = root.querySelector('main .skeleton, main [aria-busy="true"]:not(button)');
+  if (busy && tries > 0) {
+    setTimeout(() => whenSettled(fn, tries - 1), 500);
+    return;
+  }
+  (globalThis.requestIdleCallback ?? ((cb) => setTimeout(cb, 300)))(fn);
+}
+function prefetchMenuViews() {
+  if (prefetched) return;
+  prefetched = true;
+  whenSettled(() => {
+    const keys = new Set();
+    for (const link of document.querySelectorAll('a[href^="#/"]')) {
+      const route = resolveRoute(parsePath(link.getAttribute('href')), session.state);
+      if (route.view && VIEWS[route.view]?.render?.lazy) keys.add(route.view);
+    }
+    for (const key of keys) VIEWS[key].render.load().catch(() => {});
+  });
+}
 
 function navigate(path) {
   // Vai direto ao destino final (sem entrada extra no histórico quando a rota redireciona).
@@ -193,13 +235,33 @@ function render() {
     const key = `${route.view}|${JSON.stringify(route.params ?? {})}|${session.state.status}|${session.state.user?.id ?? ''}|${session.state.user?.mustChangePassword ?? ''}|${session.state.user?.name ?? ''}|${(session.state.user?.permissions ?? []).join(',')}|${session.state.user?.teamRole ?? ''}|${session.state.reason ?? ''}|${location.hash.split('?')[1] ?? ''}`;
     if (key === lastKey && route.view !== 'loading') return;
 
-    cleanup?.();
-    cleanup = null;
     // Rota apontando para uma tela não registrada nunca derruba o app: cai em "não encontrada".
     const view = VIEWS[route.view] ?? VIEWS.notFound;
+    const renderView = typeof view.render === 'function' ? view.render : view.render.ready;
+    const mine = ++renderSeq;
+    if (!renderView) {
+      // Primeira visita a esta tela: busca o módulo e renderiza quando chegar (se a usuária não tiver ido para outra tela).
+      // Enquanto isso, a tela atual fica como está; sem tela nenhuma ainda (abertura do app), mostra o carregamento.
+      if (!cleanup) {
+        cleanup = VIEWS.loading.render({ root, session, api, navigate, params: {} }) ?? null;
+        lastKey = null;
+      }
+      view.render.load().then(
+        () => {
+          if (mine === renderSeq) render();
+        },
+        (error) => {
+          if (mine === renderSeq) renderFatal(error);
+        },
+      );
+      return;
+    }
+    cleanup?.();
+    cleanup = null;
     document.title = `${view.title} — ${APP_NAME}`;
-    cleanup = view.render({ root, session, api, navigate, params: route.params ?? {} }) ?? null;
+    cleanup = renderView({ root, session, api, navigate, params: route.params ?? {} }) ?? null;
     lastKey = key;
+    if (session.state.status === 'authenticated') prefetchMenuViews();
     // O foco no <h1> já é o anúncio da nova tela (sem duplicar com a região viva). O carregamento é silencioso.
     if (route.view !== 'loading') focusHeading(root);
   } catch (error) {
@@ -223,11 +285,29 @@ function renderFatal(error) {
   focusHeading(root);
 }
 
+/**
+ * Na abertura, antes de saber quem entrou: se o endereço só existe para UM papel (ex.: #/comercial é só da aluna), a tela já
+ * começa a baixar junto com a conferência da sessão. Endereços de mais de um papel (como "/") esperam a sessão.
+ */
+function preloadViewForAddress() {
+  try {
+    const views = new Set();
+    for (const role of ['user', 'admin']) {
+      const route = resolveRoute(parsePath(location.hash), { status: 'authenticated', user: { id: '', role, mustChangePassword: false, permissions: [] }, reason: null });
+      if (route.view && VIEWS[route.view]?.render?.lazy) views.add(route.view);
+    }
+    if (views.size === 1) VIEWS[[...views][0]].render.load().catch(() => {});
+  } catch {
+    // só uma antecipação
+  }
+}
+
 async function start() {
   fatal = false;
   lastKey = null;
   render();
   if (fatal) return;
+  preloadViewForAddress();
   try {
     await session.restore();
   } catch (error) {

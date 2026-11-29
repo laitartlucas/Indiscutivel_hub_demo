@@ -587,7 +587,11 @@ export function renderReports({ root, session, api, navigate }) {
   bindTabs(root.querySelector('#main'), (id) => {
     tab = id;
     syncHash();
-    if (id === 'resumo') return;
+    if (id === 'resumo') {
+      // O Resumo só é buscado quando aparece (quem abre direto numa aba de negócio não paga por ele).
+      if (generation === 0) load();
+      return;
+    }
     paintFilter(id);
     if (!loaded.has(id)) loadTab(id);
   });
@@ -606,8 +610,8 @@ export function renderReports({ root, session, api, navigate }) {
   region.addEventListener('click', (event) => {
     if (event.target.closest('[data-action="retry"]')) load();
   });
-  load();
-  if (tab !== 'resumo') loadTab(tab);
+  if (tab === 'resumo') load();
+  else loadTab(tab);
 
   return () => {
     disposed = true;

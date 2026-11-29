@@ -22,7 +22,29 @@ function sanitizeErrors(errors) {
  * `xpAwarded` (inteiro positivo): é assim que a tela mostra o aviso "+10 XP" sem cada chamada saber da gamificação.
  */
 export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUnauthorized = () => {}, onXp = null } = {}) {
-  async function request(method, path, body, { allow401 = false } = {}) {
+  /**
+   * Leituras idênticas ao mesmo tempo viram UMA ida ao servidor (ex.: o Painel e o selo da barra pedindo o mesmo resumo na
+   * abertura da tela). Cada chamador recebe a SUA cópia dos dados (veio de JSON; a cópia por JSON é exata): ninguém altera o
+   * objeto do outro. Só enquanto a primeira está em voo; terminou, a próxima leitura vai ao servidor de novo (nada de cache).
+   */
+  const inflight = new Map();
+  const copy = (data) => (data !== null && typeof data === 'object' ? JSON.parse(JSON.stringify(data)) : data);
+
+  function request(method, path, body, options = {}) {
+    if (method !== 'GET') return send(method, path, body, options);
+    const key = `${options.allow401 ? 'allow401 ' : ''}${path}`;
+    const pending = inflight.get(key);
+    if (pending) return pending.then(copy);
+    const promise = send(method, path, body, options);
+    inflight.set(key, promise);
+    promise.then(
+      () => inflight.delete(key),
+      () => inflight.delete(key),
+    );
+    return promise;
+  }
+
+  async function send(method, path, body, { allow401 = false } = {}) {
     const headers = { 'x-requested-with': 'crm', accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
 
