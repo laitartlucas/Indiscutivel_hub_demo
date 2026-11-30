@@ -4,6 +4,7 @@
 // Sem dependências. Os dados são todos fictícios (ver seed.js).
 import { createGrowthDemo } from './mock-growth.js';
 import { createFollowupDemo } from './mock-followup.js';
+import { createWeeklyCheckinDemo } from './mock-weekly-checkin.js';
 import { createMentoraDemo } from './mock-mentora.js';
 import { createTeamDemo } from './mock-team.js';
 import { createReportsDemo } from './mock-reports.js';
@@ -1890,6 +1891,9 @@ export function createDemoApi(options = {}) {
     /^#\/comercial(\/(contatos|pipeline|atividades))?$/,
     /^#\/(faturamento|faturamento-alunas)$/,
     /^#\/comercial\/(contatos|oportunidades)\/[0-9a-f-]{36}$/i,
+    // Check-in semanal (30/11/2026).
+    /^#\/(check-in-semanal|acompanhamento\/check-in)$/,
+    /^#\/acompanhamento\/check-in\/[0-9a-f-]{36}$/i,
   ];
   const clip = (text, max) => {
     const chars = [...String(text).trim()];
@@ -1949,6 +1953,8 @@ export function createDemoApi(options = {}) {
       }
       return;
     }
+    // Check-in semanal aberto e ainda sem resposta (mensagem da mentoria; um aviso por semana).
+    if (prefs.mentorMessages) weeklyCheckin.remind(u);
     const { start, end } = taskDayWindow(tzOffset);
     const tasks = mine(db.tasks, u).filter((t) => t.status === 'open' && t.dueAt);
     if (prefs.overdueTasks) {
@@ -2396,6 +2402,12 @@ export function createDemoApi(options = {}) {
     studentDto, levelFor, LEVELS, UUID, MULTILINE_CONTROL_CHARS,
   });
 
+  // Check-in semanal respondido pela aluna (30/11/2026; ver mock-weekly-checkin.js).
+  const weeklyCheckin = createWeeklyCheckinDemo({
+    getDb: () => db, clock, stamp, newId, Errors, createIssues, requireBody, onlyKeys, readVersion, readQuery, requireAuth, requireStudent, addNotification,
+    findUser, studentDto, UUID, actor: () => findUser(realActorId ?? session?.userId),
+  });
+
   // Equipe e permissões (mesmas regras do servidor; ver mock-team.js). O guard central roda antes de cada rota.
   const team = createTeamDemo({
     getDb: () => db, stamp, newId, Errors, createIssues, requireBody, onlyKeys, requireAuth, readQuery, readName, fold, statusOf, findUser, UUID, CONTROL_CHARS,
@@ -2448,6 +2460,7 @@ export function createDemoApi(options = {}) {
     ...revenue.routes,
     ...mentoriaPanel.routes,
     ...followupDemo.routes,
+    ...weeklyCheckin.routes,
     ...reports.routes,
     ...reports7.routes,
     ['POST', /^auth\/login$/, (_m, _q, body) => login(body)],

@@ -29,6 +29,7 @@ const NAV_USER = [
   // Faturamento autodeclarado e os marcos 10k/30k/50k/100k + PAD GOLD (fora da barra de baixo do celular).
   { id: 'revenue', label: 'Meu faturamento', href: '#/faturamento', icon: 'gem', group: 'Crescimento', bottom: false },
   { id: 'challenges', label: 'Desafios', href: '#/desafios', icon: 'desafios', group: 'Crescimento', bottom: false },
+  { id: 'weekly-checkin', label: 'Check-in semanal', href: '#/check-in-semanal', icon: 'chat', group: 'Crescimento', bottom: false },
   { id: 'achievements', label: 'Conquistas', href: '#/conquistas', icon: 'conquistas', group: 'Crescimento', bottom: false },
   { id: 'progress', label: 'Meu progresso', href: '#/progresso', icon: 'progresso', group: 'Crescimento', bottom: false },
   { id: 'ranking', label: 'Evolução da comunidade', href: '#/ranking', icon: 'equipe', group: 'Crescimento', bottom: false },
@@ -43,6 +44,7 @@ const NAV_ADMIN = [
   { id: 'home', label: 'Painel', href: '#/', icon: 'dashboard' },
   { id: 'students', label: 'Minhas alunas', href: '#/alunas', icon: 'alunas', group: 'Mentoria', perm: 'students.view' },
   { id: 'followup', label: 'Acompanhamento', href: '#/acompanhamento', icon: 'acompanhamento', group: 'Mentoria', bottom: false, perm: 'followup.view' },
+  { id: 'weekly-checkin', label: 'Check-in semanal', href: '#/acompanhamento/check-in', icon: 'chat', group: 'Mentoria', bottom: false, perm: 'followup.view' },
   // Faturamento autodeclarado das alunas e os marcos (permissão própria: revenue.view).
   { id: 'mentora-revenue', label: 'Faturamento das alunas', href: '#/faturamento-alunas', icon: 'gem', group: 'Mentoria', bottom: false, perm: 'revenue.view' },
   // Gestão de Desafios e Conquistas: catálogo e adesão, nunca dados de negócio das alunas.

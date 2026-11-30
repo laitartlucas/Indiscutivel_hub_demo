@@ -107,6 +107,11 @@ export const MENTORIA_POLICY = [
   ['PUT', re(`mentora/students/${SEG}/followup-plan`), 'followup.manage'],
   ['POST', re(`mentora/students/${SEG}/checkins`), 'followup.manage'],
   ['DELETE', re(`mentora/students/${SEG}/checkins/${SEG}`), 'followup.manage'],
+  ['GET', re('mentora/weekly-checkin/form'), 'followup.view'],
+  ['PUT', re('mentora/weekly-checkin/form'), 'followup.manage'],
+  ['GET', re('mentora/weekly-checkins'), 'followup.view'],
+  ['GET', re(`mentora/weekly-checkins/${SEG}`), 'followup.view'],
+  ['POST', re(`mentora/weekly-checkins/${SEG}/feedback`), 'followup.manage'],
   ['GET', re('mentora/reports'), 'reports.view'],
   // Entrega 7: negócio das alunas somado (business.view) e relatórios da jornada (reports.view).
   ['GET', re('mentora/business'), 'business.view'],

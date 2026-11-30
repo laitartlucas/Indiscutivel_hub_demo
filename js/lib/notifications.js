@@ -35,6 +35,10 @@ export const KIND_META = {
   revenue_milestone: { icon: 'conquistas', tone: 'gold', label: 'Marco de faturamento' },
   pad_gold: { icon: 'gem', tone: 'gold', label: 'PAD GOLD' },
   revenue_review: { icon: 'alert', tone: 'sage', label: 'Marco em revisão' },
+  // Check-in semanal (30/11): disponível e com feedback (aluna), respondido (mentora e equipe).
+  weekly_checkin_open: { icon: 'chat', tone: 'gold', label: 'Check-in da semana' },
+  weekly_checkin_received: { icon: 'chat', tone: 'sage', label: 'Check-in respondido' },
+  weekly_checkin_feedback: { icon: 'chat', tone: 'green', label: 'Feedback do check-in' },
 };
 const FALLBACK_META = { icon: 'bell', tone: 'paper' };
 export const kindMeta = (kind) => (Object.hasOwn(KIND_META, kind) ? KIND_META[kind] : FALLBACK_META);

@@ -88,6 +88,10 @@ const ROUTES = [
   // Validações (ajustes de 26/11): evidências das ações dos desafios. Ler pede students.view; validar/devolver, challenges.manage.
   { pattern: '/gestao/validacoes', view: 'mentoraValidations', access: 'mentoria', perm: 'students.view' },
   { pattern: '/acompanhamento', view: 'followup', access: 'mentoria', perm: 'followup.view' },
+  // Check-in semanal (30/11/2026): perguntas, respostas e feedback (mentora); responder (aluna).
+  { pattern: '/acompanhamento/check-in', view: 'mentoraWeeklyCheckin', access: 'mentoria', perm: 'followup.view' },
+  { pattern: '/acompanhamento/check-in/:id', view: 'mentoraWeeklyCheckin', access: 'mentoria', perm: 'followup.view' },
+  { pattern: '/check-in-semanal', view: 'weeklyCheckin', access: 'user' },
   { pattern: '/faturamento-alunas', view: 'mentoraRevenue', access: 'mentoria', perm: 'revenue.view' },
   { pattern: '/relatorios-mentoria', view: 'mentoraReports', access: 'mentoria', perm: 'reports.view' },
   { pattern: '/componentes', view: 'styleguide', access: 'user' },
