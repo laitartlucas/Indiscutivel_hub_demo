@@ -7,7 +7,6 @@ import {
   heatMonths,
   heatStats,
   heatSummary,
-  heatTitle,
   isEmpty,
   levelNumber,
   monthBars,
@@ -24,11 +23,7 @@ import { arcs, icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
 import { journeyCard } from './journey-ui.js';
-
-const BAR_SLOT = 640 / 6;
-const BAR_WIDTH = 52;
-const PLOT_TOP = 20;
-const PLOT_BOTTOM = 220;
+import { barChart } from '../ui/bar-chart.js';
 
 function levelCard(p) {
   const bar = xpBar(p);
@@ -62,16 +57,14 @@ function statsRow(stats) {
 
 function monthlyChart(p) {
   const bars = monthBars(p.monthly, p.today);
-  const rects = bars.map((b, i) => {
-    const h = Math.round(((PLOT_BOTTOM - PLOT_TOP) * b.height) / 100);
-    return html`<rect${attrs({ class: `bar-rect${b.current ? ' is-current' : ''}`, x: String(Math.round(i * BAR_SLOT + (BAR_SLOT - BAR_WIDTH) / 2)), y: String(PLOT_BOTTOM - h), width: String(BAR_WIDTH), height: String(h), rx: '6' })}></rect>`;
-  });
   return html`<section class="growth-card" aria-labelledby="month-title">
     <div class="growth-card-head"><h2 id="month-title">Evolução mensal</h2><span class="growth-card-note">XP ganho por mês</span></div>
-    <svg class="month-chart" viewBox="0 0 640 240" preserveAspectRatio="none" role="img" aria-label="${monthSummary(p.monthly)}">
-      <g class="chart-grid"><line x1="0" y1="20" x2="640" y2="20"></line><line x1="0" y1="80" x2="640" y2="80"></line><line x1="0" y1="140" x2="640" y2="140"></line><line x1="0" y1="200" x2="640" y2="200"></line><line x1="0" y1="220" x2="640" y2="220" class="is-base"></line></g>
-      ${rects}
-    </svg>
+    <div class="month-chart">${barChart({
+      name: 'XP ganho por mês',
+      series: [{ name: 'XP', tone: 'green' }],
+      points: bars.map((b) => ({ label: b.label, current: b.current, values: [b.xp], tip: [`${formatXp(b.xp)} XP`] })),
+    })}</div>
+    <p class="sr-only" role="img" aria-label="${monthSummary(p.monthly)}"></p>
     <ol class="month-labels" aria-hidden="true">${bars.map((b) => html`<li${attrs({ class: b.current ? 'is-current' : false })}>${b.label} · ${formatXp(b.xp)}</li>`)}</ol>
   </section>`;
 }
@@ -99,11 +92,15 @@ function productivity(p) {
     <div class="heat-wrap">
       <span class="heat-months" aria-hidden="true">${months.map((m) => html`<span>${m}</span>`)}</span>
       <span class="heat-days" aria-hidden="true"><span>S</span><span></span><span>Q</span><span></span><span>S</span><span></span><span>D</span></span>
-      <div class="heat" role="img" aria-label="${heatSummary(p.daily, p.today)} Sequência atual: ${days(stats.current)}; maior sequência: ${days(stats.best)}.">${cells.map(
-        (c) => html`<span${attrs({ class: `heat-cell${c.future ? ' is-future' : ''}${c.date === p.today ? ' is-today' : ''}`, 'data-level': c.future ? false : String(c.level), title: heatTitle(c) || false })}></span>`,
+      <div class="heat" tabindex="0" role="group" aria-label="${heatSummary(p.daily, p.today)} Sequência atual: ${days(stats.current)}; maior sequência: ${days(stats.best)}. Use as setas para ver cada dia e Enter para marcar um período.">${cells.map(
+        (c) => html`<span${attrs({ class: `heat-cell${c.future ? ' is-future' : ''}${c.date === p.today ? ' is-today' : ''}`, 'data-level': c.future ? false : String(c.level), 'data-date': c.date, 'data-xp': String(c.xp) })}></span>`,
       )}</div>
+      <div class="heat-tip" role="status" aria-live="polite" hidden><span class="heat-tip-day"></span><strong class="heat-tip-xp"></strong></div>
     </div>
-    <p class="heat-legend" aria-hidden="true">Menos${[0, 1, 2, 3].map((l) => html`<span class="heat-cell" data-level="${l}"></span>`)}Mais</p>
+    <div class="heat-foot">
+      <p class="heat-range" aria-live="polite">Clique em um dia e depois em outro para ver o total do período.</p>
+      <p class="heat-legend" aria-hidden="true">Menos${[0, 1, 2, 3].map((l) => html`<span class="heat-cell" data-level="${l}"></span>`)}Mais</p>
+    </div>
     <div class="xp-recent-block"><h3 class="eyebrow eyebrow-muted">XP recente</h3>${recentList(p)}</div>
   </section>`;
 }

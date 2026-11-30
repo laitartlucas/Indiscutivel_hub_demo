@@ -6,13 +6,10 @@ import { eyebrowDate, greeting, pack } from '../lib/dashboard.js';
 import {
   activitySummary,
   attentionCountText,
-  barHeights,
   dayLabel,
   evolutionNote,
   evolutionText,
   levelText,
-  linePoints,
-  pathOf,
   REASON_LABELS,
   ringDash,
 } from '../lib/mentora.js';
@@ -30,7 +27,9 @@ import { achievementKindLabel, commercialItems, financeItems, isBusinessPeriod, 
 import { formatCount as countText } from '../lib/marketing.js';
 import { money } from '../lib/finance.js';
 import { dataTable } from '../ui/table.js';
-import { bindDonuts, donut } from '../ui/donut.js';
+import { donut } from '../ui/donut.js';
+import { areaChart } from '../ui/area-chart.js';
+import { barChart } from '../ui/bar-chart.js';
 import { rankList } from '../ui/rank.js';
 import { timeline } from '../ui/timeline.js';
 import { bindFilter, filterBar, kpiGroup, readSaved, retryBlock, saveChoice } from './business-ui.js';
@@ -165,23 +164,20 @@ function renderEvolution(overview) {
   const xp = evo.map((p) => p.avgXp);
   const goals = evo.map((p) => p.goalsReached);
   const empty = xp.every((v) => v === 0) && goals.every((v) => v === 0);
-  const xpPts = linePoints(xp, Math.max(...xp));
-  const goalPts = linePoints(goals, Math.max(...goals));
   const lastXp = xp[xp.length - 1];
   const lastGoals = goals[goals.length - 1];
   return html`<div class="dash-card-head"><h2 id="mp-evolution-title">Evolução das alunas</h2>
       <span class="mp-legend"><span class="mp-legend-item"><span class="mp-swatch is-green"></span>XP médio por aluna</span><span class="mp-legend-item"><span class="mp-swatch is-gold"></span>Metas atingidas</span></span></div>
     ${empty
       ? emptyState({ title: 'Ainda sem evolução para mostrar.', message: 'Quando as alunas usarem o Hub, o XP e as metas aparecem mês a mês.' })
-      : html`<svg class="mp-chart" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Evolução mensal do XP médio e das metas atingidas. Último mês: XP médio ${lastXp}, ${plural(lastGoals, 'meta atingida', 'metas atingidas')}.">
-          <g class="mp-grid">${[20, 80, 140, 190].map((y) => html`<line x1="0" y1="${y}" x2="600" y2="${y}"></line>`)}</g>
-          <path class="mp-area" d="${pathOf(xpPts)} L${xpPts[xpPts.length - 1].x} 190 L${xpPts[0].x} 190 Z"></path>
-          <path class="mp-line is-green" d="${pathOf(xpPts)}"></path>
-          <path class="mp-line is-gold" d="${pathOf(goalPts)}"></path>
-          <circle class="mp-dot is-green" cx="${xpPts[xpPts.length - 1].x}" cy="${xpPts[xpPts.length - 1].y}" r="5"></circle>
-          <circle class="mp-dot is-gold" cx="${goalPts[goalPts.length - 1].x}" cy="${goalPts[goalPts.length - 1].y}" r="5"></circle>
-        </svg>
-        <ul class="mp-months" aria-hidden="true">${evo.map((p, i) => html`<li${attrs({ class: i === evo.length - 1 ? 'is-current' : '' })}>${p.label}</li>`)}</ul>
+      : html`${areaChart({
+          id: 'mp-evolution',
+          name: 'Evolução mensal do XP médio e das metas atingidas',
+          names: ['XP médio por aluna', 'Metas atingidas'],
+          ownScale2: true,
+          points: evo.map((p) => ({ label: p.label, value: p.avgXp, text: String(p.avgXp), value2: p.goalsReached, text2: String(p.goalsReached) })),
+        })}
+        <p class="sr-only" role="img" aria-label="Evolução mensal do XP médio e das metas atingidas. Último mês: XP médio ${lastXp}, ${plural(lastGoals, 'meta atingida', 'metas atingidas')}."></p>
         <table class="sr-only"><caption>Evolução mensal</caption><thead><tr><th scope="col">Mês</th><th scope="col">XP médio por aluna</th><th scope="col">Metas atingidas</th></tr></thead><tbody>${evo.map((p) => html`<tr><th scope="row">${p.label}</th><td>${p.avgXp}</td><td>${p.goalsReached}</td></tr>`)}</tbody></table>`}
     ${allowed('reports.view') ? html`<p class="mp-more"><a href="#/relatorios-mentoria">Ver relatórios</a></p>` : ''}`;
 }
@@ -203,22 +199,17 @@ function renderClasses(overview) {
 // ---------------------------------------------------------------- atividade
 function renderActivity(overview) {
   const days = overview.activity;
-  const heights = barHeights(days);
   const total = days.reduce((sum, d) => sum + d.events, 0);
   return html`<div class="dash-card-head"><h2 id="mp-activity-title">Atividade da plataforma</h2><span class="mp-muted">Ações registradas · últimos 14 dias</span></div>
     ${total === 0
       ? emptyState({ title: 'Nenhuma ação registrada ainda.', message: 'Cada tarefa concluída, lead ou meta atingida das alunas conta aqui, sem mostrar o que foi feito.' })
-      : html`<div class="mp-bars" role="img" aria-label="${activitySummary(days)}">${days.map(
-            (d, i) => html`<span${attrs({ class: `mp-bar${i === days.length - 1 ? ' is-today' : ''}${isWeekend(d.day) ? ' is-weekend' : ''}`, title: `${dayLabel(d.day)}: ${plural(d.events, 'ação', 'ações')}`, 'data-h': String(heights[i]) })}></span>`,
-          )}</div>
-        <p class="mp-bars-axis" aria-hidden="true"><span>${dayLabel(days[0].day)}</span><span>Hoje</span></p>
-        <p class="sr-only">${activitySummary(days)}</p>`}`;
-}
-
-function isWeekend(key) {
-  const [y, m, d] = key.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return dow === 0 || dow === 6;
+      : html`${barChart({
+          name: 'Ações registradas por dia nos últimos 14 dias',
+          compact: true,
+          series: [{ name: 'Ações', tone: 'green' }],
+          points: days.map((d, i) => ({ label: i === days.length - 1 ? 'Hoje' : `${d.day.slice(8, 10)}/${d.day.slice(5, 7)}`, current: i === days.length - 1, values: [d.events], tip: [`${dayLabel(d.day)}: ${plural(d.events, 'ação', 'ações')}`] })),
+        })}
+        <p class="sr-only" role="img" aria-label="${activitySummary(days)}"></p>`}`;
 }
 
 // ---------------------------------------------------------------- destaques
@@ -440,7 +431,6 @@ export function renderMentoraHome({ root, session, api, navigate }) {
     </div>`,
   });
 
-  const unbindDonuts = bindDonuts(root);
   const el = {
     green: root.querySelector('#mp-green'),
     attention: root.querySelector('#mp-attention'),
@@ -558,7 +548,6 @@ export function renderMentoraHome({ root, session, api, navigate }) {
 
   return () => {
     disposed = true;
-    unbindDonuts();
     disposeRevenue();
     dispose();
   };

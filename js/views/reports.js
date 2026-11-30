@@ -32,8 +32,9 @@ import { toast } from '../ui/toast.js';
 import { bindTabs, tabList, tabPanel } from '../ui/tabs.js';
 import { dataTable } from '../ui/table.js';
 import { commercialKpiStrip } from '../ui/kpi.js';
-import { areaChart, bindAreaCharts } from '../ui/area-chart.js';
-import { bindDonuts, donut } from '../ui/donut.js';
+import { areaChart } from '../ui/area-chart.js';
+import { barChart } from '../ui/bar-chart.js';
+import { donut } from '../ui/donut.js';
 import { funnelChart } from '../ui/funnel-chart.js';
 import { daysLabel, formatRate, funnelRows as commercialFunnelRows, moneyShort } from '../lib/commercial.js';
 import { dueRelative, installmentLabel, money, saleStatusLabel, saleStatusTone, todayIso } from '../lib/finance.js';
@@ -126,9 +127,11 @@ function outcomesCard(report) {
       <p class="hist-legend" aria-hidden="true"><span class="hist-legend-item"><span class="rp-dot rp-dot-won"></span>Ganhas</span><span class="hist-legend-item"><span class="rp-dot rp-dot-lost"></span>Perdidas</span></p></div>
     ${total === 0
       ? emptyState({ title: 'Nenhuma oportunidade fechada.', message: 'Ganhas e perdidas do período aparecem aqui.' })
-      : html`<div${attrs({ class: 'rp-cols rp-pairs', 'data-dense': cols.length > 6 ? 'true' : false })} aria-hidden="true">${cols.map(
-          (c) => html`<div class="rp-col"><div class="rp-col-area rp-col-area-pair"><div${attrs({ class: 'rp-col-bar rp-won', 'data-h': String(c.wonHeight) })}></div><div${attrs({ class: 'rp-col-bar rp-lost', 'data-h': String(c.lostHeight) })}></div></div><span class="rp-col-label">${c.label}</span></div>`,
-        )}</div>
+      : html`${barChart({
+          name: `Oportunidades ganhas e perdidas por ${unit}`,
+          series: [{ name: 'Ganhas', tone: 'green' }, { name: 'Perdidas', tone: 'muted' }],
+          points: cols.map((c) => ({ label: c.label, values: [c.won, c.lost], tip: [`Ganhas: ${c.won}`, `Perdidas: ${c.lost}`] })),
+        })}
         <div class="sr-only"><table><caption>Oportunidades ganhas e perdidas por ${unit}</caption><thead><tr><th scope="col">Período</th><th scope="col">Ganhas</th><th scope="col">Perdidas</th></tr></thead>
           <tbody>${report.buckets.map((b) => html`<tr><th scope="row">${b.label}</th><td>${b.won}</td><td>${b.lost}</td></tr>`)}</tbody></table></div>`}
   </section>`;
@@ -143,7 +146,12 @@ function tasksCard(report) {
       ? html`<p class="rp-big"><span class="rp-big-num">${t.done}</span><span class="rp-big-note">${t.done === 1 ? 'tarefa concluída' : 'tarefas concluídas'}</span></p>
         <p class="rp-foot">${t.done === 0 ? 'Nenhuma tarefa concluída no período.' : 'Sem prazos nas tarefas concluídas, não há como medir a entrega no prazo.'}</p>`
       : html`<p class="rp-big"><span class="rp-big-num">${t.onTimePct}%</span><span class="rp-big-note">entregues no prazo</span></p>`}
-    ${t.done > 0 ? html`<div class="rp-cols rp-mini" aria-hidden="true">${cols.map((c) => html`<div class="rp-col"><div class="rp-col-area"><div${attrs({ class: `rp-col-bar${c.current ? ' is-current' : ''}`, 'data-h': String(c.height) })}></div></div></div>`)}</div>
+    ${t.done > 0 ? html`${barChart({
+        name: 'Tarefas concluídas',
+        compact: true,
+        series: [{ name: 'Concluídas', tone: 'green' }],
+        points: cols.map((c, i) => ({ label: report.buckets[i]?.label ?? '', current: c.current, values: [report.buckets[i]?.tasksDone ?? 0], tip: [`${report.buckets[i]?.tasksDone ?? 0} ${(report.buckets[i]?.tasksDone ?? 0) === 1 ? 'concluída' : 'concluídas'}`] })),
+      })}
       <div class="sr-only"><table><caption>Tarefas concluídas por ${report.granularity === 'month' ? 'mês' : 'bloco de 6 dias'}</caption><thead><tr><th scope="col">Período</th><th scope="col">Concluídas</th></tr></thead>
         <tbody>${report.buckets.map((b) => html`<tr><th scope="row">${b.label}</th><td>${b.tasksDone}</td></tr>`)}</tbody></table></div>` : ''}
     <div class="rp-card-foot"><span>${t.done} ${t.done === 1 ? 'concluída' : 'concluídas'}</span>${report.goals ? html`<span>${goalsText(report.goals)}</span>` : ''}</div>
@@ -457,8 +465,6 @@ export function renderReports({ root, session, api, navigate }) {
       ${TABS.map((t) => tabPanel({ prefix: 'rp', id: t.id, current: tab, content: t.id === 'resumo' ? summaryPanel(period) : businessPanel(t.id) }))}`,
   });
   const region = root.querySelector('#reports-region');
-  const unbindCharts = bindAreaCharts(root);
-  const unbindDonuts = bindDonuts(root);
   const compare = root.querySelector('#reports-compare');
   const exportButton = root.querySelector('#reports-export');
   const periodHost = root.querySelector('#reports-period');
@@ -632,8 +638,6 @@ export function renderReports({ root, session, api, navigate }) {
 
   return () => {
     disposed = true;
-    unbindCharts();
-    unbindDonuts();
     dispose();
   };
 }

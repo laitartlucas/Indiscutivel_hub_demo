@@ -4,6 +4,7 @@ import { icon } from '../ih-icons.js';
 import { chartSummary, deltaSpoken, deltaText, formatCount, lastMonths, PRIVACY_NOTE, updatedAgo } from '../../shared/active-students.js';
 import { AUTOMATIC_NOTE, AUTOMATIC_TITLE, CLIENTS_HREF, activeErrorMessage, monthGainSpoken, monthGainText, monthGainTone } from '../lib/active-clients.js';
 import { alert, button, skeleton } from './components.js';
+import { barChart } from './bar-chart.js';
 
 // "Alunas ativas (clientes)": desde os ajustes de 26/11 o número é calculado dos clientes da aluna (não é mais digitado).
 // Peças compartilhadas entre o Painel da aluna (cartão), a lista da mentora (célula) e o Perfil (mini-gráfico, quando há
@@ -17,24 +18,19 @@ export function deltaBadge(delta) {
   return html`<span${attrs({ class: `as-delta is-${tone}`, title: deltaSpoken(delta) })}><span aria-hidden="true">${text}</span><span class="sr-only">${deltaSpoken(delta)}</span></span>`;
 }
 
-/** Mini-gráfico de 6 meses (SVG), com resumo em texto como nome acessível. `series` = lastMonths(...). */
-export function activeChart(series, { width = 264, height = 96 } = {}) {
-  const known = series.filter((p) => p.count !== null);
-  const max = Math.max(1, ...known.map((p) => p.count));
-  const slot = width / series.length;
-  const barW = Math.round(slot * 0.52);
-  const top = 16;
-  const base = height - 22;
-  const bars = series.map((p, i) => {
-    const x = Number((i * slot + (slot - barW) / 2).toFixed(1));
-    const cx = Number((i * slot + slot / 2).toFixed(1));
-    const h = p.count === null ? 0 : Math.max(3, Math.round((p.count / max) * (base - top)));
-    return html`<g>${p.count === null
-        ? html`<line${attrs({ class: 'as-chart-gap', x1: String(x), x2: String(x + barW), y1: String(base - 1), y2: String(base - 1) })}></line>`
-        : html`<rect${attrs({ class: i === series.length - 1 ? 'as-chart-bar is-now' : 'as-chart-bar', x: String(x), y: String(base - h), width: String(barW), height: String(h), rx: '3' })}></rect><text${attrs({ class: 'as-chart-val', x: String(cx), y: String(base - h - 4), 'text-anchor': 'middle' })}>${p.count}</text>`}
-      <text${attrs({ class: 'as-chart-label', x: String(cx), y: String(height - 6), 'text-anchor': 'middle' })}>${p.label}</text></g>`;
-  });
-  return html`<svg class="as-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${chartSummary(series)}">${bars}</svg>`;
+/** Mini-gráfico de 6 meses (barras com o número ao passar o mouse), com resumo em texto como nome acessível. `series` = lastMonths(...). */
+export function activeChart(series) {
+  return html`<div class="as-chart-box">${barChart({
+      name: 'Alunas ativas por mês',
+      compact: true,
+      series: [{ name: 'Alunas ativas', tone: 'green' }],
+      points: series.map((p, i) => ({
+        label: p.label,
+        current: i === series.length - 1,
+        values: [p.count ?? 0],
+        tip: [p.count === null ? 'Sem registro neste mês' : `${formatCount(p.count)} ${p.count === 1 ? 'aluna ativa' : 'alunas ativas'}`],
+      })),
+    })}<p class="sr-only" role="img" aria-label="${chartSummary(series)}"></p></div>`;
 }
 
 // ---------------------------------------------------------------- cartão da aluna

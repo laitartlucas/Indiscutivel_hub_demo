@@ -279,3 +279,32 @@
 .fn-stop-a { stop-color: var(--green-900); stop-opacity: 0.9; }
 .fn-stop-b { stop-color: var(--gold-500); stop-opacity: 0.85; }
 .fn-sep { stroke: var(--white); stroke-width: 2; vector-effect: non-scaling-stroke; opacity: 0.8; }
+
+/* Barras interativas (ui/bar-chart.js): valor ao passar o mouse/teclado; a coluna sob o cursor fica em destaque. */
+.bc { display: grid; gap: 8px; min-width: 0; }
+.bc-plot { position: relative; border-radius: var(--r-sm); outline-offset: 4px; touch-action: pan-y; cursor: crosshair; }
+.bc-plot:focus-visible { outline: 2px solid var(--focus); }
+.bc-svg { display: block; width: 100%; height: 180px; overflow: visible; }
+.bc--compact .bc-svg { height: 110px; }
+.bc-hit { fill: transparent; }
+.bc-bar { transition: opacity var(--t-fast) ease, fill var(--t-fast) ease; }
+.bc-bar.is-green { fill: var(--green-900); }
+.bc-bar.is-gold { fill: var(--gold-500); }
+.bc-bar.is-muted { fill: #c9c2b1; }
+.bc-bar.is-wine { fill: var(--wine); }
+.bc-col.is-current .bc-bar.is-green { fill: var(--gold-500); }
+.bc-col.is-current .bc-bar.is-gold { fill: var(--gold-600); }
+.bc-plot.is-hovering .bc-col:not(.is-active) .bc-bar { opacity: 0.4; }
+.bc-col.is-active .bc-hit { fill: var(--paper-2); }
+.bc-target { stroke: var(--wine); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.bc-axis { display: flex; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-muted); }
+.bc-axis li { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.bc-axis li.is-current { color: var(--gold-text); font-weight: 700; }
+.bc-axis[data-dense='true'] { font-size: 10.5px; }
+.bc-axis[data-dense='true'] li:nth-child(even):not(:last-child) { visibility: hidden; }
+.bc-svg .ac-grid line { vector-effect: non-scaling-stroke; }
+.ac-tip.is-below { transform: translate(-50%, 16px); }
+/* O gráfico nunca alarga a página: a coluna encolhe e os rótulos é que se cortam/escondem. */
+.bc, .ac { grid-template-columns: minmax(0, 1fr); }
+.bc-axis { min-width: 0; overflow: hidden; }
+@media (max-width: 420px) { .bc-axis[data-dense='true'] li:not(:first-child):not(:last-child) { visibility: hidden; } }

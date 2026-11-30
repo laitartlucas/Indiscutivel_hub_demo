@@ -14,6 +14,7 @@ import { MARKETING_EYEBROW, marketingTabs } from '../ui/marketing-tabs.js';
 import { dataTable } from '../ui/table.js';
 import { toast } from '../ui/toast.js';
 import { bindPeriod, campaignBadge, loadCampaignChoices, metricsGrid, openCampaignDialog, openSpendDialog, periodButtons, readMarketingPeriod } from './marketing-ui.js';
+import { barChart } from '../ui/bar-chart.js';
 
 function hero(c) {
   return html`<section class="od-hero mk-hero" aria-label="Resumo da campanha">
@@ -42,9 +43,16 @@ function seriesCard(series) {
     <p class="mk-legend" aria-hidden="true"><span class="mk-swatch is-inv"></span>Investimento <span class="mk-swatch is-rev"></span>Receita atribuída</p>
     ${!hasData
       ? html`<p class="muted od-none">Ainda sem investimento, leads ou vendas nesta campanha.</p>`
-      : html`<div class="mk-columns" aria-hidden="true">${bars.map(
-          (b) => html`<div class="mk-col"><div class="mk-col-bars"><span class="mk-vbar is-inv" data-h="${b.invHeight}"></span><span class="mk-vbar is-rev" data-h="${b.revHeight}"></span></div><span class="mk-col-label">${b.label}</span><span class="mk-col-sub">${formatCount(b.leads)} ${b.leads === 1 ? 'lead' : 'leads'}</span></div>`,
-        )}</div>
+      : html`${barChart({
+          name: 'Investimento e receita atribuída por mês',
+          series: [{ name: 'Investimento', tone: 'green' }, { name: 'Receita', tone: 'gold' }],
+          points: bars.map((b, i) => ({
+            label: b.label,
+            current: i === bars.length - 1,
+            values: [b.inv / 100, b.rev / 100],
+            tip: [`Investimento: ${money(b.investment ?? '0.00')} · ${formatCount(b.leads)} ${b.leads === 1 ? 'lead' : 'leads'}`, `Receita: ${money(b.revenue ?? '0.00')}`],
+          })),
+        })}
         <table class="sr-only"><caption>Investimento, leads e receita por mês</caption><thead><tr><th scope="col">Mês</th><th scope="col">Investimento</th><th scope="col">Leads</th><th scope="col">Receita</th></tr></thead>
           <tbody>${bars.map((b) => html`<tr><th scope="row">${b.label}</th><td>${money(b.investment ?? '0.00')}</td><td>${b.leads}</td><td>${money(b.revenue ?? '0.00')}</td></tr>`)}</tbody></table>`}
   </section>`;

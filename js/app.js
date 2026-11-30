@@ -11,6 +11,10 @@ import { configureTasksBadge, resetTasksBadge } from './lib/tasks-badge.js';
 import { configureNotifications, resetNotifications } from './lib/notifications.js';
 import { button } from './ui/components.js';
 import { installMenus } from './ui/menu.js';
+import { bindAreaCharts } from './ui/area-chart.js';
+import { bindBarCharts } from './ui/bar-chart.js';
+import { bindDonuts } from './ui/donut.js';
+import { bindHeatCalendar } from './ui/heat-calendar.js';
 import { configureTopbar } from './ui/topbar.js';
 import { announceXp } from './lib/xp.js';
 import { renderLoading } from './views/loading.js';
@@ -20,6 +24,11 @@ import { DENIED_MESSAGE } from './lib/permissions.js';
 import { toast } from './ui/toast.js';
 
 installMenus();
+// Gráficos interativos (área, barras, rosca): a dica ao passar o mouse/teclado vale para toda tela, ligada uma vez só.
+bindAreaCharts(document);
+bindBarCharts(document);
+bindDonuts(document);
+bindHeatCalendar(document);
 
 const root = document.getElementById('app');
 // `onXp`: toda resposta com o campo aditivo `xpAwarded` (tarefa concluída, oportunidade ganha, lead convertido, meta atingida, ação de desafio) vira o aviso "+N XP"; o campo `growth` vira "Conquista desbloqueada" / "Desafio concluído".

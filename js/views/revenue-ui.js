@@ -11,7 +11,6 @@ import {
   brl,
   changeNotices,
   chartSeries,
-  cumulativePoints,
   dateBR,
   eventText,
   milestonePct,
@@ -33,6 +32,7 @@ import {
 import { buildQuery } from '../lib/query.js';
 import { applySizes } from '../lib/widths.js';
 import { icon } from '../ih-icons.js';
+import { areaChart } from '../ui/area-chart.js';
 import { alert, badge, button, emptyState, skeleton } from '../ui/components.js';
 import { openTrackedFormDialog } from '../ui/form-dialog.js';
 import { toast } from '../ui/toast.js';
@@ -116,14 +116,22 @@ export function revenueChart(entries, { title = 'Evolução', headingId = uid('r
     <div class="growth-card-head"><h2 id="${headingId}">${title}</h2><span class="growth-card-note">${series.length ? `Últimos ${series.length} ${series.length === 1 ? 'mês' : 'meses'}` : ''}</span></div>
     ${series.length === 0
       ? html`<p class="muted rv-none">O gráfico aparece quando houver lançamentos que contam para o acumulado.</p>`
-      : html`<p class="rv-legend" aria-hidden="true"><span class="rv-swatch is-month"></span>Faturamento do mês <span class="rv-swatch is-cum"></span>Acumulado</p>
-        <div class="rv-chart" aria-hidden="true">
-          <div class="rv-plot">
-            <div class="rv-cols">${series.map((p) => html`<div class="rv-col"><span class="rv-vbar" data-h="${p.monthHeight}"></span></div>`)}</div>
-            <svg class="rv-line" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><polyline points="${cumulativePoints(series)}"></polyline></svg>
-          </div>
-          <div class="rv-axis">${series.map((p) => html`<span>${p.label}</span>`)}</div>
-        </div>
+      : html`<p class="rv-legend" aria-hidden="true"><span class="rv-swatch is-cum"></span>Acumulado <span class="rv-swatch is-month"></span>Faturamento do mês</p>
+        ${(() => {
+          const amounts = series.map((p) => Number(p.amount) || 0);
+          const best = amounts.indexOf(Math.max(...amounts));
+          return areaChart({
+            id: headingId,
+            name: 'Faturamento por mês e acumulado',
+            names: ['Acumulado', 'No mês'],
+            summary: [
+              { label: 'Acumulado', value: brl(series[series.length - 1].cumulative) },
+              { label: 'Melhor mês', value: amounts[best] > 0 ? `${series[best].label} · ${brl(series[best].amount)}` : '—' },
+              { label: 'Média por mês', value: brl(String(Math.round(amounts.reduce((n, v) => n + v, 0) / amounts.length))) },
+            ],
+            points: series.map((p) => ({ label: p.label, value: Number(p.cumulative) || 0, text: brl(p.cumulative), value2: Number(p.amount) || 0, text2: brl(p.amount) })),
+          });
+        })()}
         <div class="sr-only"><table><caption>Faturamento autodeclarado por mês e acumulado</caption><thead><tr><th scope="col">Mês</th><th scope="col">No mês</th><th scope="col">Acumulado</th></tr></thead>
           <tbody>${series.map((p) => html`<tr><th scope="row">${monthLong(p.month)}</th><td>${brl(p.amount)}</td><td>${brl(p.cumulative)}</td></tr>`)}</tbody></table></div>`}
   </section>`;

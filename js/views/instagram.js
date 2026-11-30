@@ -14,6 +14,7 @@ import { actionMenu } from '../ui/menu.js';
 import { dataTable } from '../ui/table.js';
 import { toast } from '../ui/toast.js';
 import { INSTAGRAM_VALIDATORS, instagramBody, instagramFields, openInstagramDialog, wireEngagementPreview } from './marketing-ui.js';
+import { areaChart } from '../ui/area-chart.js';
 
 const HISTORY_LIMIT = 24;
 
@@ -42,9 +43,19 @@ function chartCard(rows) {
   return html`<section class="lead-card" aria-labelledby="ig-chart-title">
     <div class="od-card-head"><h2 id="ig-chart-title" class="lead-card-title">Seguidores e alcance</h2></div>
     <p class="mk-legend" aria-hidden="true"><span class="mk-swatch is-inv"></span>Seguidores <span class="mk-swatch is-rev"></span>Alcance (cada um na própria escala)</p>
-    <div class="mk-columns" aria-hidden="true">${bars.map(
-      (b) => html`<div class="mk-col"><div class="mk-col-bars"><span class="mk-vbar is-inv" data-h="${b.followersHeight}"></span><span class="mk-vbar is-rev" data-h="${b.reachHeight}"></span></div><span class="mk-col-label">${formatDateOnly(b.periodEnd).slice(0, 5)}</span></div>`,
-    )}</div>
+    ${areaChart({
+      id: 'ig-chart',
+      name: 'Seguidores e alcance por período',
+      names: ['Seguidores', 'Alcance'],
+      ownScale2: true,
+      points: bars.map((b) => ({
+        label: formatDateOnly(b.periodEnd).slice(0, 5),
+        value: Number(b.followers ?? 0),
+        text: formatCount(Number(b.followers ?? 0)),
+        value2: Number(b.reach ?? 0),
+        text2: formatCount(Number(b.reach ?? 0)),
+      })),
+    })}
     <p class="rp-foot">Os números de cada período estão no histórico abaixo.</p>
   </section>`;
 }

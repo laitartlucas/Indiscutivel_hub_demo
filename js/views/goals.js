@@ -2,7 +2,6 @@ import { describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
 import {
-  chartMoney,
   currentMonthKey,
   formatGoalValue,
   historyBars,
@@ -21,6 +20,7 @@ import { buildQuery, hashParam } from '../lib/query.js';
 import { tzOffsetMinutes } from '../lib/tasks.js';
 import { applySizes } from '../lib/widths.js';
 import { icon } from '../ih-icons.js';
+import { barChart } from '../ui/bar-chart.js';
 import { renderShell } from '../shell.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
 import { actionMenu } from '../ui/menu.js';
@@ -67,13 +67,21 @@ function historyBlock(history) {
     return emptyState({ title: 'Sem faturamento nem metas nestes meses.', message: 'Quando você ganhar oportunidades ou definir metas de faturamento, a comparação aparece aqui.' });
   }
   const bars = historyBars(history.data);
-  return html`<div class="hist-plot" aria-hidden="true">${bars.map(
-    (b) => html`<div class="hist-col"><div class="hist-area">
-      <div${attrs({ class: `hist-bar${b.current ? ' is-current' : b.reached ? ' is-reached' : ''}`, 'data-h': String(b.height) })}><span class="hist-value">${chartMoney(b.progress)}</span></div>
-      ${b.mark !== null ? html`<div${attrs({ class: 'hist-mark', 'data-b': String(b.mark) })}></div>` : ''}
-    </div></div>`,
-  )}</div>
-  <ol class="hist-months" aria-hidden="true">${bars.map((b) => html`<li${attrs({ class: b.current ? 'is-current' : false })}>${b.label}</li>`)}</ol>
+  const money = (v) => formatGoalValue('revenue', v.toFixed(2));
+  return html`${barChart({
+    name: 'Faturamento: meta e realizado por mês',
+    series: [{ name: 'Realizado', tone: 'green' }],
+    points: bars.map((b) => ({
+      label: b.label,
+      current: b.current,
+      values: [b.progress],
+      target: b.target,
+      tip: [
+        `Realizado: ${money(b.progress)}`,
+        b.target === null ? 'Sem meta neste mês' : `Meta: ${money(b.target)}${b.reached ? ' · atingida' : ` · ${b.current ? 'faltam' : 'faltaram'} ${money(b.target - b.progress)}`}`,
+      ],
+    })),
+  })}
   <table class="sr-only"><caption>Faturamento: meta e realizado por mês</caption>
     <thead><tr><th scope="col">Mês</th><th scope="col">Meta</th><th scope="col">Realizado</th></tr></thead>
     <tbody>${bars.map((b) => html`<tr><th scope="row">${monthTitle(b.month)}</th><td>${b.target === null ? 'Sem meta' : formatGoalValue('revenue', b.target.toFixed(2))}</td><td>${formatGoalValue('revenue', b.progress.toFixed(2))}</td></tr>`)}</tbody></table>`;

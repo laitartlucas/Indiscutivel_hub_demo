@@ -13,6 +13,7 @@ import { toast } from '../ui/toast.js';
 import { bindTabs, tabList, tabPanel } from '../ui/tabs.js';
 import { dataTable, pager } from '../ui/table.js';
 import { rankList } from '../ui/rank.js';
+import { barChart } from '../ui/bar-chart.js';
 import { can } from '../lib/permissions.js';
 import { PHASE_FILTER_OPTIONS } from '../lib/journey.js';
 import { brl, milestoneLabel, monthShort, padGoldText } from '../lib/revenue.js';
@@ -98,9 +99,11 @@ function goalsCard(report) {
     <div class="growth-card-head"><h2 id="mr-goals-title">Metas atingidas por mês</h2><span class="growth-card-note">últimos 6 meses</span></div>
     ${total === 0
       ? emptyState({ title: 'Nenhuma meta atingida nos últimos 6 meses.', message: 'Cada meta batida por uma aluna entra na contagem do mês.' })
-      : html`<div class="rp-cols" aria-hidden="true">${cols.map(
-          (c, i) => html`<div class="rp-col"><span class="rp-col-value">${c.value}</span><div class="rp-col-area mr-area"><div${attrs({ class: `rp-col-bar${i === cols.length - 1 ? ' is-current' : ''}`, 'data-h': String(c.height) })}></div></div><span${attrs({ class: `rp-col-label${i === cols.length - 1 ? ' is-current' : ''}` })}>${c.item.label}</span></div>`,
-        )}</div>
+      : html`${barChart({
+          name: 'Metas atingidas por mês',
+          series: [{ name: 'Metas atingidas', tone: 'green' }],
+          points: cols.map((c, i) => ({ label: c.item.label, current: i === cols.length - 1, values: [c.value], tip: [`${c.value} ${c.value === 1 ? 'meta atingida' : 'metas atingidas'}`] })),
+        })}
         <div class="sr-only"><table><caption>Metas atingidas por mês</caption><thead><tr><th scope="col">Mês</th><th scope="col">Metas atingidas</th></tr></thead>
           <tbody>${report.goalsByMonth.map((g) => html`<tr><th scope="row">${g.label}</th><td>${g.count}</td></tr>`)}</tbody></table></div>`}
   </section>`;
@@ -113,9 +116,12 @@ function levelsCard(report) {
     <div class="growth-card-head"><h2 id="mr-levels-title">Distribuição de níveis</h2><span class="growth-card-note">alunas por nível</span></div>
     ${total === 0
       ? emptyState({ title: 'Nenhuma aluna pontuou ainda.', message: 'Os níveis aparecem quando as alunas ganharem XP.' })
-      : html`<div class="rp-cols" data-dense="true" role="img" aria-label="${levelsSummary(report.levels)}">${cols.map(
-          (c) => html`<div class="rp-col"><span class="rp-col-value">${c.value || ''}</span><div class="rp-col-area mr-area"><div${attrs({ class: `rp-col-bar${c.item.n >= 9 ? ' is-current' : ''}`, 'data-h': String(c.height), title: `${studentsText(c.value)} no nível ${String(c.item.n).padStart(2, '0')}` })}></div></div><span class="rp-col-label">${String(c.item.n).padStart(2, '0')}</span></div>`,
-        )}</div>
+      : html`${barChart({
+          name: 'Alunas por nível',
+          series: [{ name: 'Alunas', tone: 'green' }],
+          points: cols.map((c) => ({ label: String(c.item.n).padStart(2, '0'), current: c.item.n >= 9, values: [c.value], tip: [`${studentsText(c.value)} no nível ${String(c.item.n).padStart(2, '0')}`, c.item.name] })),
+        })}
+        <p class="sr-only" role="img" aria-label="${levelsSummary(report.levels)}"></p>
         <div class="sr-only"><table><caption>Alunas por nível</caption><thead><tr><th scope="col">Nível</th><th scope="col">Alunas</th></tr></thead>
           <tbody>${report.levels.map((l) => html`<tr><th scope="row">${String(l.n).padStart(2, '0')} ${l.name}</th><td>${l.students}</td></tr>`)}</tbody></table></div>`}
   </section>`;
@@ -289,9 +295,11 @@ function revenueTab(series, current) {
       <div class="growth-card-head"><h2 id="mf-series-title">Faturamento declarado por mês</h2><span class="growth-card-note">soma das alunas · últimos 6 meses</span></div>
       ${!anyMonth
         ? emptyState({ title: 'Nenhum faturamento declarado nos últimos 6 meses.', message: 'Quando as alunas lançarem o faturamento do mês, a soma aparece aqui.' })
-        : html`<div class="rp-cols" aria-hidden="true">${cols.map(
-            (c) => html`<div class="rp-col"><span class="rp-col-value">${c.total === null || c.total === undefined ? '—' : brl(c.total)}</span><div class="rp-col-area mr-area"><div${attrs({ class: `rp-col-bar${c.current ? ' is-current' : ''}`, 'data-h': String(c.height) })}></div></div><span${attrs({ class: `rp-col-label${c.current ? ' is-current' : ''}` })}>${c.label}</span></div>`,
-          )}</div>
+        : html`${barChart({
+            name: 'Faturamento declarado pelas alunas por mês',
+            series: [{ name: 'Declarado', tone: 'gold' }],
+            points: cols.map((c) => ({ label: c.label, current: c.current, values: [Number(c.total) || 0], tip: [c.total === null || c.total === undefined ? 'Indisponível' : brl(c.total)] })),
+          })}
           <div class="sr-only"><table><caption>Faturamento declarado pelas alunas, soma por mês</caption><thead><tr><th scope="col">Mês</th><th scope="col">Total declarado</th></tr></thead>
             <tbody>${cols.map((c) => html`<tr><th scope="row">${monthShort(c.month)}</th><td>${c.total === null || c.total === undefined ? 'indisponível' : brl(c.total)}</td></tr>`)}</tbody></table></div>`}
     </section>

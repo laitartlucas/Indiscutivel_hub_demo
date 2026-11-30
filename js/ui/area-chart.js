@@ -39,11 +39,12 @@ function smoothPath(pts) {
  * Recebido, como o "Total Sales Chart" do 21st.dev). `summary`: [{ label, value }] acima do gráfico. `name`: o que o gráfico
  * mede (rótulo do foco pelo teclado).
  */
-export function areaChart({ id, points, summary = [], name, names = null }) {
+export function areaChart({ id, points, summary = [], name, names = null, ownScale2 = false }) {
   const two = points.some((p) => p.value2 !== undefined);
-  const scale = Math.max(0, ...points.flatMap((p) => [Number(p.value) || 0, two ? Number(p.value2) || 0 : 0]));
+  // `ownScale2`: a segunda linha tem a própria escala (medidas de natureza diferente, como XP e metas); a dica mostra os números.
+  const scale = Math.max(0, ...points.flatMap((p) => [Number(p.value) || 0, two && !ownScale2 ? Number(p.value2) || 0 : 0]));
   const pts = areaPoints(points.map((p) => p.value), scale);
-  const pts2 = two ? areaPoints(points.map((p) => p.value2), scale) : null;
+  const pts2 = two ? areaPoints(points.map((p) => p.value2), ownScale2 ? null : scale) : null;
   const line = smoothPath(pts);
   const last = pts[pts.length - 1];
   return html`<div class="ac">
@@ -66,6 +67,20 @@ export function areaChart({ id, points, summary = [], name, names = null }) {
       (p, i) => html`<li${attrs({ class: i === points.length - 1 ? 'is-current' : false, 'data-l': String(Math.round((pts[i].x / W) * 1000) / 10) })}>${p.label}</li>`,
     )}</ol>
   </div>`;
+}
+
+
+/** Põe a dica acima do ponto sem sair da caixa do gráfico (e abaixo dele quando não cabe em cima). Pela CSSOM: o CSP não aceita style="". */
+export function placeTip(plot, tip, xPct, yPct) {
+  const plotW = plot.clientWidth;
+  const plotH = plot.clientHeight;
+  const tipW = tip.offsetWidth;
+  const tipH = tip.offsetHeight;
+  const x = Math.min(plotW - tipW / 2, Math.max(tipW / 2, (xPct / 100) * plotW));
+  const y = (yPct / 100) * plotH;
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+  tip.classList.toggle('is-below', y - tipH - 12 < -8);
 }
 
 /**
@@ -105,10 +120,7 @@ export function bindAreaCharts(root) {
     const second = tip.querySelector('.ac-tip-value-2');
     if (second) second.textContent = p.t2 ?? '';
     tip.hidden = false;
-    // Posição pela CSSOM (o CSP não aceita style="" no HTML); o balão não sai pelas bordas.
-    const pct = (p.x / W) * 100;
-    tip.style.left = `${Math.min(88, Math.max(12, pct))}%`;
-    tip.style.top = `${(Math.min(p.y, p.y2 ?? p.y) / H) * 100}%`;
+    placeTip(plot, tip, (p.x / W) * 100, (Math.min(p.y, p.y2 ?? p.y) / H) * 100);
   };
   const hide = (plot) => {
     plot.querySelector('.ac-guide')?.setAttribute('hidden', '');

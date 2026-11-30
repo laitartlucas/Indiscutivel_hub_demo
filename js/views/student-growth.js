@@ -1,7 +1,7 @@
 import { describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
-import { activityText, goalsSentence, levelText, miniBars, sessionLine, sessionWhen } from '../lib/mentora.js';
+import { activityText, goalsSentence, levelText, sessionLine, sessionWhen } from '../lib/mentora.js';
 import { icon } from '../ih-icons.js';
 import { applySizes } from '../lib/widths.js';
 import { alert, button, emptyState, skeleton } from '../ui/components.js';
@@ -10,6 +10,7 @@ import { activeChart, monthGainBadge } from '../ui/active-students.js';
 import { MENTORA_AUTOMATIC_NOTE } from '../lib/active-clients.js';
 import { formatCount, lastMonths, updatedAgo, updatedOn } from '../../shared/active-students.js';
 import { confirmCancelSession, confirmDeleteNote, NOTE_MAX, noteError, openNoteDialog, openSessionDialog } from './mentoring-dialogs.js';
+import { barChart } from '../ui/bar-chart.js';
 
 // Seções de mentoria do Perfil da aluna (kit M-PerfilAluna): KPIs, atividade, desafios, atividades recentes, metas,
 // conquistas, Notas privadas e Próxima sessão. Só sinais de MENTORIA: nenhum R$ nem dado do CRM da aluna.
@@ -57,10 +58,17 @@ function renderActivity(g) {
   return html`<div class="dash-card-head"><h2 id="pg-activity-title">Atividade</h2><span class="mp-muted">Últimos 14 dias</span></div>
     ${total === 0
       ? emptyState({ title: 'Sem atividade nos últimos 14 dias.', message: 'Quando ela usar o Hub, os dias com atividade aparecem aqui.' })
-      : html`<svg class="mp-bars-mini mp-bars-big" width="280" height="64" viewBox="0 0 70 22" preserveAspectRatio="none" role="img" aria-label="${activityText(days)}">${miniBars(days).map(
-          (b) => html`<rect${attrs({ class: b.on ? 'is-on' : 'is-off', x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h), rx: '1' })}></rect>`,
-        )}</svg>
-        <p class="mp-bars-axis" aria-hidden="true"><span>há 14 dias</span><span>Hoje</span></p>`}
+      : html`${barChart({
+          name: 'Atividade por dia nos últimos 14 dias',
+          compact: true,
+          series: [{ name: 'Atividade', tone: 'green' }],
+          points: days.map((n, i) => {
+            const date = new Date(Date.now() - (days.length - 1 - i) * 86_400_000);
+            const label = i === days.length - 1 ? 'Hoje' : `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+            return { label, current: i === days.length - 1, values: [n], tip: [n === 0 ? 'Sem atividade' : `${n} ${n === 1 ? 'ação' : 'ações'}`] };
+          }),
+        })}
+        <p class="sr-only" role="img" aria-label="${activityText(days)}"></p>`}
     <p class="mp-muted">Último acesso: <strong>${g.lastAccessAt ? DAY_HOUR.format(new Date(g.lastAccessAt)) : 'nunca acessou'}</strong></p>`;
 }
 
