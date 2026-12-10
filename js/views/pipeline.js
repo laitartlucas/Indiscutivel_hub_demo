@@ -244,7 +244,7 @@ export function renderPipeline({ root, session, api, navigate, params }) {
 
   region.addEventListener('click', (event) => {
     const target = event.target.closest('[data-action]');
-    if (!target) return;
+    if (!target) return void openCardFromClick(event);
     const action = target.dataset.action;
     if (action === 'create') return void createDeal();
     if (action === 'clear-filters') return void clearFilters();
@@ -256,6 +256,16 @@ export function renderPipeline({ root, session, api, navigate, params }) {
     else if (action === 'delete') loader.runLocked(deal.id, () => deleteDeal(deal));
     else if (action === 'open') navigate(`/comercial/oportunidades/${encodeURIComponent(deal.id)}`);
   });
+
+  /**
+   * Clique no corpo do cartão abre a oportunidade (o nome já é um link). Botões, links e o menu "Mais ações"
+   * seguem com o próprio comportamento; arrastar não gera clique, então não abre nada por engano.
+   */
+  function openCardFromClick(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.target.closest('a, button, input, select, textarea, [role="menu"]')) return;
+    const card = event.target.closest('.kanban-card[data-id]');
+    if (card && findDeal(card.dataset.id)) navigate(`/comercial/oportunidades/${encodeURIComponent(card.dataset.id)}`);
+  }
 
   // Arrastar e soltar (mouse). Teclado e toque usam "Mover para…" no menu do cartão: mesma função, mesma recarga.
   let draggedId = null;

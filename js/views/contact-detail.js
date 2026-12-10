@@ -500,6 +500,8 @@ export function renderContactDetail({ root, session, api, navigate, params }) {
     const outcome = await openCreateDealDialog({ api, products, funnels, funnelId: preferred, presetPerson: { id: contact.id, name: contact.name } });
     if (disposed) return;
     if (outcome.saved) toast('Oportunidade criada no funil.', { tone: 'success' });
+    // Criada aqui, a aluna segue direto para a oportunidade nova (voltar traz de novo ao contato).
+    if (outcome.saved && outcome.deal?.id) return void navigate(`/comercial/oportunidades/${encodeURIComponent(outcome.deal.id)}`);
     if (outcome.saved || outcome.hadFailure) await load({ silent: true, data: false });
   }
 
