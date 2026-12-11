@@ -1,6 +1,7 @@
 // Aviso do dia (Fase 3): modal animado no Painel da aluna, no primeiro acesso do dia, com os desafios e avisos importantes
 // que a mentora escolheu destacar. Inspirado no "Animated Modal" (Aceternity, 21st.dev), refeito com <dialog> nativo:
 // foco preso, Esc fecha, o fundo escurece. Ao fechar (ou abrir um item), o dia fica marcado como visto no servidor.
+// "Vamos lá" leva à tela do primeiro aviso que tem link (ex.: o check-in); "Agora não" só fecha.
 import { html } from '../lib/html.js';
 import { mount } from '../lib/dom.js';
 import { icon } from '../ih-icons.js';
@@ -30,6 +31,7 @@ export function showDailyHighlight(api, { isActive = () => true } = {}) {
 
 function open(items, markSeen) {
   const opener = document.activeElement;
+  const target = items.map((item) => safeLink(item.link)).find(Boolean) ?? null;
   const dialog = document.createElement('dialog');
   dialog.className = 'daily-dialog';
   dialog.setAttribute('aria-labelledby', 'daily-title');
@@ -49,7 +51,7 @@ function open(items, markSeen) {
           return html`<li class="daily-item">${link ? html`<a class="daily-link" href="${link}" data-daily-link>${inner}</a>` : html`<div class="daily-link">${inner}</div>`}</li>`;
         })}
       </ul>
-      <div class="daily-actions"><button type="button" class="btn btn-primary" data-daily-close>Vamos lá</button></div>`,
+      <div class="daily-actions">${target ? html`<button type="button" class="btn btn-ghost" data-daily-close>Agora não</button>` : ''}<button type="button" class="btn btn-primary" data-daily-go>Vamos lá</button></div>`,
   );
   let seen = false;
   const finish = () => {
@@ -57,7 +59,11 @@ function open(items, markSeen) {
     seen = true;
     markSeen();
   };
-  dialog.querySelector('[data-daily-close]').addEventListener('click', () => dialog.close());
+  dialog.querySelector('[data-daily-close]')?.addEventListener('click', () => dialog.close());
+  dialog.querySelector('[data-daily-go]').addEventListener('click', () => {
+    dialog.close();
+    if (target) window.location.hash = target.slice(1);
+  });
   dialog.addEventListener('click', (event) => {
     if (event.target.closest('[data-daily-link]')) {
       finish();
@@ -76,6 +82,6 @@ function open(items, markSeen) {
   document.body.append(dialog);
   lockScroll();
   dialog.showModal();
-  dialog.querySelector('[data-daily-close]').focus();
+  dialog.querySelector('[data-daily-go]').focus();
   return dialog;
 }
