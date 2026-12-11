@@ -28,6 +28,7 @@ import { dueLabel, focusRing, isOverdue, tzOffsetMinutes } from '../lib/tasks.js
 import { setTasksBadge } from '../lib/tasks-badge.js';
 import { alert, button, emptyState, skeleton, statCard } from '../ui/components.js';
 import { mountActiveCard } from '../ui/active-students.js';
+import { showDailyHighlight } from '../ui/daily-highlight.js';
 import { iaCard } from '../ui/ia-link.js';
 import { focusHeading, mount } from '../lib/dom.js';
 import { levelNumber, nextLevelText, xpBar } from '../lib/progress.js';
@@ -395,6 +396,9 @@ export function renderHome({ root, session, api, navigate }) {
     </div>`,
   });
 
+  // Aviso do dia (Fase 3): no primeiro acesso do dia, os desafios e avisos que a mentora destacou, num modal animado.
+  const closeDaily = showDailyHighlight(api, { isActive: () => !disposed });
+
   const resetNoticeEl = root.querySelector('#dash-reset-notice');
   const welcomeEl = root.querySelector('#dash-welcome');
 
@@ -597,6 +601,7 @@ export function renderHome({ root, session, api, navigate }) {
 
   return () => {
     disposed = true;
+    closeDaily();
     disposeActive();
     dispose();
   };

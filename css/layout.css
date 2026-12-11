@@ -12,6 +12,40 @@
 }
 .auth-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--gold-500); }
 .auth-panel > :not(.auth-art) { position: relative; }
+
+/* Animação das formas (Fase 4): ondas saindo do centro dos arcos, arcos que "respiram", curvas que se desenham ao abrir,
+   ponto dourado pulsando e o tracejado escorrendo. Só transform/opacity/dashoffset (leve); parado com "reduzir movimento". */
+.auth-art .auth-ripple, .auth-art .auth-ring, .auth-art .auth-point, .auth-art .auth-point-ring { transform-box: view-box; }
+.auth-art .auth-ripple, .auth-art .auth-ring { transform-origin: 600px 690px; }
+.auth-art .auth-point, .auth-art .auth-point-ring { transform-origin: 434px 592px; }
+.auth-art .auth-ripple { opacity: 0; stroke-width: 1.2; animation: auth-ripple 7.5s cubic-bezier(0.22, 0.61, 0.36, 1) infinite; }
+.auth-art .auth-ripple:nth-child(2) { animation-delay: 2.5s; }
+.auth-art .auth-ripple:nth-child(3) { animation-delay: 5s; }
+.auth-art .auth-ring { animation: auth-breathe 6s ease-in-out infinite; }
+.auth-art .auth-ring:nth-child(2) { animation-delay: 0.6s; }
+.auth-art .auth-ring:nth-child(3) { animation-delay: 1.2s; }
+.auth-art .auth-ring:nth-child(4) { animation-delay: 1.8s; }
+.auth-art .auth-curve { stroke-dasharray: 1; stroke-dashoffset: 1; animation: auth-draw 2.6s 0.2s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+.auth-art .auth-curve-2 { animation-delay: 0.7s; animation-duration: 3s; }
+.auth-art .auth-point { opacity: 0; animation: auth-point-in 0.6s 1.9s ease-out forwards, auth-glow 3.2s 2.5s ease-in-out infinite; }
+.auth-art .auth-point-ring { opacity: 0; animation: auth-point-ring 3.2s 2.2s ease-out infinite; }
+.auth-art .auth-drop { animation: auth-drop 2.4s linear infinite; }
+
+@keyframes auth-ripple { 0% { opacity: 0; transform: scale(0.55); } 12% { opacity: 0.45; } 100% { opacity: 0; transform: scale(3.6); } }
+@keyframes auth-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes auth-draw { to { stroke-dashoffset: 0; } }
+@keyframes auth-point-in { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: none; } }
+@keyframes auth-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes auth-point-ring { 0% { opacity: 0.6; transform: scale(0.6); } 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes auth-drop { to { stroke-dashoffset: -16; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-art .auth-ripple { display: none; }
+  .auth-art .auth-ring, .auth-art .auth-drop { animation: none; }
+  .auth-art .auth-curve { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+  .auth-art .auth-point { animation: none; opacity: 1; }
+  .auth-art .auth-point-ring { animation: none; opacity: 1; transform: none; }
+}
 .auth-panel-brand { display: flex; align-items: center; gap: 14px; }
 .auth-panel .wordmark { gap: 4px; }
 .auth-panel .wordmark b { font-size: 20px; letter-spacing: 0.16em; }

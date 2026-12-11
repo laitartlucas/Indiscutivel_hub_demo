@@ -21,6 +21,8 @@ const NAV_USER = [
   { id: 'commercial', label: 'Comercial', href: '#/comercial', icon: 'pipeline' },
   // Marketing (campanhas, investimentos, Instagram): fora da barra de baixo do celular, que já tem 5 atalhos; no celular fica no menu.
   { id: 'marketing', label: 'Marketing', href: '#/marketing', icon: 'megafone', bottom: false },
+  // Sucesso do Cliente (Fase 5): o pós-venda de cada cliente (fase, checkpoints, selos, indicações e renovação).
+  { id: 'customer-success', label: 'Sucesso do Cliente', href: '#/sucesso-do-cliente', icon: 'heart', bottom: false },
   // O selo de Tarefas é o que pede ação agora (atrasadas + as de hoje abertas).
   { id: 'tasks', label: 'Tarefas', href: '#/tarefas', icon: 'tarefas', group: 'Rotina', badge: true },
   { id: 'calendar', label: 'Calendário', href: '#/calendario', icon: 'calendar', group: 'Rotina' },

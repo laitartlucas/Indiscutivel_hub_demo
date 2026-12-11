@@ -1,0 +1,75 @@
+/* ---------- Sucesso do Cliente (Fase 5): lista e ficha das clientes da aluna ----------
+   Só tokens do kit. Reaproveita .lead-* (cartões), .od-* (cabeçalho e ações), .toolbar e .data-table. */
+
+/* lista */
+.cs-phase-cell { display: inline-flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cs-dots { display: inline-flex; gap: 4px; }
+.cs-dots i { width: 18px; height: 6px; border-radius: 999px; background: var(--line); }
+.cs-dots i.is-done { background: var(--green-700); }
+.cs-dots i.is-current { background: var(--gold-500); }
+.cs-sub { display: block; font-size: 12.5px; }
+.cs-seals { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.cs-seal-mark {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font-size: 11.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.cs-seal-mark.is-phase { background: var(--green-900); color: var(--gold-400); }
+.cs-seal-mark.is-special { background: var(--gold-100); color: var(--gold-text); border: 1px solid var(--gold-edge); }
+.cs-rule { margin: var(--space-4) 0 0; font-size: 13px; max-width: 80ch; }
+
+/* ficha */
+.cs-card-head { flex-wrap: wrap; row-gap: 8px; }
+.cs-hero { gap: 16px; }
+.cs-next {
+  display: flex; gap: 14px; align-items: flex-start; margin-bottom: 22px; padding: 18px 22px;
+  border-radius: var(--r-card); background: var(--gold-100); border: 1px solid var(--gold-edge);
+}
+.cs-next-icon { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--white); color: var(--gold-text); }
+.cs-next-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--green-900); }
+.cs-next-detail { margin: 4px 0 0; color: var(--ink); }
+
+.cs-bar { height: 10px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.cs-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--green-700); }
+
+.cs-stepper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cs-step {
+  min-height: 44px; padding: 10px 12px; border-radius: var(--r-card); border: 1px solid var(--line-input);
+  background: var(--white); color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.cs-step:hover { background: var(--surface-hover); }
+.cs-step.is-done { border-color: var(--green-300); background: var(--green-100); color: var(--green-900); }
+.cs-step.is-current { border-color: var(--green-900); background: var(--green-900); color: var(--on-green); }
+.cs-step:focus-visible, .cs-seal:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.cs-challenge { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--r-card); background: var(--paper-2); border: 1px solid var(--line-soft); }
+.cs-challenge p { margin: 0; }
+.cs-kicker { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-700t); }
+
+.cs-seal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cs-seal {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: var(--r-card);
+  border: 1px dashed var(--line-strong); background: var(--white); color: var(--ink-muted); font: inherit; font-size: 13.5px;
+  text-align: left; cursor: pointer;
+}
+.cs-seal .cs-seal-mark { opacity: 0.45; }
+.cs-seal:hover { background: var(--surface-hover); }
+.cs-seal.is-on { border-style: solid; border-color: var(--gold-edge); background: var(--gold-100); color: var(--ink); }
+.cs-seal.is-on .cs-seal-mark { opacity: 1; }
+
+.cs-message { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-card); border: 1px solid var(--gold-edge); background: var(--offwhite); }
+.cs-message-text { margin: 0; white-space: pre-wrap; font: inherit; font-size: 14px; color: var(--ink); }
+
+.cs-cps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cs-cp { padding: 12px 14px; border-radius: var(--r-card); border: 1px solid var(--line-soft); background: var(--paper-2); }
+.cs-cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-cp-text { margin: 6px 0 0; white-space: pre-wrap; }
+.cs-cp-note { margin: 4px 0 0; font-size: 13px; }
+
+/* fases do método (diálogo) */
+.cs-phase-fields { margin: 0 0 16px; padding: 14px 16px 4px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.cs-phase-fields legend { padding: 0 6px; font-weight: 600; color: var(--green-900); }
+
+@media (max-width: 640px) {
+  .cs-stepper { grid-template-columns: minmax(0, 1fr); }
+  .cs-next { padding: 16px; }
+}

@@ -1,6 +1,7 @@
+import { DEFAULT_HIGHLIGHT_KINDS, HIGHLIGHT_OPTIONS, normalizeKinds } from '../lib/daily-highlight.js';
 import { ApiError, describeError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
-import { html } from '../lib/html.js';
+import { attrs, html } from '../lib/html.js';
 import { renderShell } from '../shell.js';
 import { alert, button, field, skeleton } from '../ui/components.js';
 import { attachForm } from '../ui/form.js';
@@ -8,34 +9,96 @@ import { settingsNav } from '../ui/settings-nav.js';
 import { toast } from '../ui/toast.js';
 
 // Configurações da mentoria (kit M-Configuracoes): "Organização" (nome e boas-vindas mostrados às alunas, endereço de acesso)
-// e "Padrões para novas alunas" (turma, programa e plano usados como valores iniciais em "Nova aluna").
+// e "Padrões para novas alunas": listas de turmas, programas e planos sugeridas em "Nova aluna", cada uma com a opção
+// marcada como padrão (vem preenchida no cadastro).
 // A mentora não vê dado de negócio de aluna: aqui só há texto de configuração.
 
 const INVALID_RESPONSE = 'Resposta inesperada do servidor. Tente de novo em instantes.';
-const KNOWN = new Set(['name', 'welcomeMessage', 'defaultClassName', 'defaultProgram', 'defaultPlan']);
+const TEXT_FIELDS = ['name', 'welcomeMessage'];
+
+/** As três listas de "Padrões para novas alunas". `max` = limite do campo correspondente da aluna. */
+export const OPTION_LISTS = [
+  { id: 'class', listKey: 'classOptions', defaultKey: 'defaultClassName', title: 'Turmas', newLabel: 'Nova turma', empty: 'Digite o nome da turma para adicionar.', max: 80 },
+  { id: 'program', listKey: 'programOptions', defaultKey: 'defaultProgram', title: 'Programas', newLabel: 'Novo programa', empty: 'Digite o nome do programa para adicionar.', max: 120 },
+  { id: 'plan', listKey: 'planOptions', defaultKey: 'defaultPlan', title: 'Planos', newLabel: 'Novo plano', empty: 'Digite o nome do plano para adicionar.', max: 80 },
+];
+export const MAX_OPTIONS = 30;
+
+/** Acrescenta uma opção à lista: devolve `{ options }` com a lista nova ou `{ error }` (vazia, longa, repetida, cheia). */
+export function addOption(options, raw, { empty, max }) {
+  const value = String(raw ?? '').trim();
+  if (!value) return { error: empty };
+  if ([...value].length > max) return { error: `Nome longo demais (máximo ${max}).` };
+  if (options.some((o) => o.toLowerCase() === value.toLowerCase())) return { error: `"${value}" já está na lista.` };
+  if (options.length >= MAX_OPTIONS) return { error: `No máximo ${MAX_OPTIONS} opções.` };
+  return { options: [...options, value] };
+}
 
 const maxError = (max, message) => (value) => ([...value.trim()].length > max ? message : null);
 
 export const settingsValidators = {
   name: maxError(80, 'O nome é longo demais (máximo 80).'),
   welcomeMessage: maxError(500, 'A mensagem é longa demais (máximo 500).'),
-  defaultClassName: maxError(80, 'Turma longa demais (máximo 80).'),
-  defaultProgram: maxError(120, 'Programa longo demais (máximo 120).'),
-  defaultPlan: maxError(80, 'Plano longo demais (máximo 80).'),
 };
 
-/** Valores do formulário -> corpo da API (texto em branco limpa o campo). */
-export function settingsPayload(values) {
+/**
+ * Valores do formulário + listas -> corpo da API. Texto em branco limpa o campo. `lists`: `{ class: { options, chosen } … }`;
+ * o padrão só vai se ainda estiver na lista (senão vai null).
+ */
+export function settingsPayload(values, lists = {}) {
   const out = {};
-  for (const key of KNOWN) out[key] = (values[key] ?? '').trim() === '' ? null : values[key].trim();
+  for (const key of TEXT_FIELDS) out[key] = (values[key] ?? '').trim() === '' ? null : values[key].trim();
+  for (const list of OPTION_LISTS) {
+    const state = lists[list.id];
+    if (!state) continue;
+    out[list.listKey] = [...state.options];
+    out[list.defaultKey] = state.chosen && state.options.includes(state.chosen) ? state.chosen : null;
+  }
   return out;
+}
+
+/** Estado inicial das listas a partir da resposta da API (um padrão fora da lista não é marcado). */
+export function listsFromSettings(s) {
+  const out = {};
+  for (const list of OPTION_LISTS) {
+    const options = Array.isArray(s?.[list.listKey]) ? s[list.listKey].filter((o) => typeof o === 'string') : [];
+    const chosen = typeof s?.[list.defaultKey] === 'string' && options.includes(s[list.defaultKey]) ? s[list.defaultKey] : null;
+    out[list.id] = { options, chosen };
+  }
+  return out;
+}
+
+/** Itens da lista: um rádio por opção (o padrão), "Sem padrão" e o botão de remover. */
+function optionItems(list, state) {
+  const radio = (value, label, checked) =>
+    html`<label class="cfg-opt-choice"><input${attrs({ type: 'radio', name: `default-${list.id}`, value, checked, 'data-list': list.id })}><span>${label}</span></label>`;
+  return html`${state.options.map(
+      (option) => html`<li class="cfg-opt">
+        ${radio(option, option, state.chosen === option)}
+        ${state.chosen === option ? html`<span class="cfg-opt-badge">Padrão</span>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm cfg-opt-remove" data-action="remove-option" data-list="${list.id}" data-value="${option}" aria-label="Remover ${option}">Remover</button>
+      </li>`,
+    )}
+    <li class="cfg-opt cfg-opt-none">${radio('', state.options.length ? 'Sem padrão (o campo vem em branco)' : 'Nenhuma opção ainda', state.chosen === null)}</li>`;
+}
+
+function optionsEditor(list, state) {
+  const inputId = `m-${list.id}-new`;
+  return html`<fieldset class="cfg-opts" data-list="${list.id}">
+    <legend class="cfg-opts-title">${list.title}</legend>
+    <ul class="cfg-opts-list" id="m-${list.id}-list" aria-label="${list.title} cadastradas">${optionItems(list, state)}</ul>
+    <div class="cfg-opts-add">
+      ${field({ id: inputId, label: list.newLabel, name: `new-${list.id}`, maxlength: list.max, autocomplete: 'off', extra: { 'data-add-input': list.id } })}
+      ${button({ label: 'Adicionar', variant: 'ghost', small: true, extra: { 'data-action': 'add-option', 'data-list': list.id } })}
+    </div>
+  </fieldset>`;
 }
 
 function isSettings(value) {
   return !!value && typeof value === 'object' && typeof value.accessUrl === 'string';
 }
 
-function form(s) {
+function form(s, lists, kinds) {
   const v = (key) => s[key] ?? '';
   return html`<form id="mentoria-form" class="st-main" novalidate aria-label="Configurações da mentoria">
     <section class="cfg-card" aria-labelledby="org-title">
@@ -59,13 +122,19 @@ function form(s) {
       </div>
     </section>
     <section class="cfg-card" aria-labelledby="defaults-title">
-      <div class="cfg-card-head"><h2 id="defaults-title" class="cfg-card-title">Padrões para novas alunas</h2><p class="cfg-card-sub">Valores iniciais do diálogo Nova aluna. Você pode trocá-los a cada cadastro; as alunas não veem estes padrões.</p></div>
+      <div class="cfg-card-head"><h2 id="defaults-title" class="cfg-card-title">Padrões para novas alunas</h2><p class="cfg-card-sub">As opções aparecem como sugestões em Nova aluna, e a marcada como padrão já vem preenchida. Ainda dá para digitar outro valor a cada cadastro; as alunas não veem estas listas.</p></div>
       <div class="st-pad">
-        <div class="st-fields">
-          ${field({ id: 'm-class', label: 'Turma padrão', name: 'defaultClassName', maxlength: 80, value: v('defaultClassName') })}
-          ${field({ id: 'm-program', label: 'Programa padrão', name: 'defaultProgram', maxlength: 120, value: v('defaultProgram') })}
-          ${field({ id: 'm-plan', label: 'Plano padrão', name: 'defaultPlan', maxlength: 80, value: v('defaultPlan') })}
-        </div>
+        <div class="cfg-opts-grid">${OPTION_LISTS.map((list) => optionsEditor(list, lists[list.id]))}</div>
+      </div>
+    </section>
+    <section class="cfg-card" aria-labelledby="daily-title-cfg">
+      <div class="cfg-card-head"><h2 id="daily-title-cfg" class="cfg-card-title">Aviso do dia para as alunas</h2><p class="cfg-card-sub">No primeiro acesso do dia, o Painel da aluna abre um aviso animado com as notificações marcadas aqui (dos últimos 7 dias). Desmarque tudo para não mostrar o aviso.</p></div>
+      <div class="st-pad">
+        <fieldset class="cfg-kinds-set"><legend class="sr-only">Notificações que aparecem no aviso do dia</legend>
+          <ul class="cfg-kinds">${HIGHLIGHT_OPTIONS.map(
+            (o) => html`<li><label class="cfg-kind"><input${attrs({ type: 'checkbox', value: o.kind, checked: kinds.has(o.kind), 'data-highlight-kind': '' })}><span class="cfg-kind-text"><span>${o.label}</span><span class="cfg-kind-hint">${o.hint}</span></span></label></li>`,
+          )}</ul>
+        </fieldset>
       </div>
     </section>
     <div class="st-footer">
@@ -90,21 +159,101 @@ export function renderSettingsMentora({ root, session, api, navigate }) {
   });
   const page = root.querySelector('#settings-page');
 
+  let lists = listsFromSettings(null);
+  let kinds = new Set(DEFAULT_HIGHLIGHT_KINDS);
+
+  function repaintList(id) {
+    const list = OPTION_LISTS.find((l) => l.id === id);
+    const host = page.querySelector(`#m-${id}-list`);
+    if (list && host) mount(host, optionItems(list, lists[id]));
+  }
+
+  function setAddError(id, message) {
+    const input = page.querySelector(`#m-${id}-new`);
+    const error = page.querySelector(`#m-${id}-new-error`);
+    if (!input || !error) return;
+    error.textContent = message ?? '';
+    input.closest('.field')?.classList.toggle('has-error', Boolean(message));
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+
+  function addFrom(id) {
+    const list = OPTION_LISTS.find((l) => l.id === id);
+    const input = page.querySelector(`#m-${id}-new`);
+    if (!list || !input) return;
+    const result = addOption(lists[id].options, input.value, list);
+    if (result.error) {
+      setAddError(id, result.error);
+      input.focus();
+      return;
+    }
+    lists[id] = { ...lists[id], options: result.options };
+    setAddError(id, null);
+    input.value = '';
+    repaintList(id);
+    input.focus();
+  }
+
+  function removeOption(id, value) {
+    const state = lists[id];
+    if (!state) return;
+    lists[id] = { options: state.options.filter((o) => o !== value), chosen: state.chosen === value ? null : state.chosen };
+    repaintList(id);
+    page.querySelector(`#m-${id}-new`)?.focus();
+  }
+
   function wire() {
-    attachForm(page.querySelector('#mentoria-form'), {
+    const formEl = page.querySelector('#mentoria-form');
+    attachForm(formEl, {
       validators: settingsValidators,
       async onSubmit(values, formApi) {
         mount(page.querySelector('#mentoria-banner'), html``);
         try {
-          await api.patch('/api/v1/mentora/settings', settingsPayload(values));
-          if (!disposed) toast('Configurações da mentoria salvas.', { tone: 'success' });
+          const saved = await api.patch('/api/v1/mentora/settings', { ...settingsPayload(values, lists), highlightKinds: normalizeKinds([...kinds]) });
+          if (disposed) return;
+          if (isSettings(saved)) {
+            lists = listsFromSettings(saved);
+            for (const list of OPTION_LISTS) repaintList(list.id);
+          }
+          toast('Configurações da mentoria salvas.', { tone: 'success' });
         } catch (error) {
           if (disposed) return;
           const orphan = formApi.applyServerErrors(error?.errors);
-          const matched = (error?.errors ?? []).some((e) => KNOWN.has(e.field));
+          const matched = (error?.errors ?? []).some((e) => TEXT_FIELDS.includes(e.field));
           if (!matched) mount(page.querySelector('#mentoria-banner'), alert({ tone: 'danger', message: orphan.length ? orphan.join(' ') : describeError(error) }));
         }
       },
+    });
+    formEl.addEventListener('click', (event) => {
+      const add = event.target.closest('[data-action="add-option"]');
+      if (add) return void addFrom(add.dataset.list);
+      const remove = event.target.closest('[data-action="remove-option"]');
+      if (remove) removeOption(remove.dataset.list, remove.dataset.value);
+    });
+    formEl.addEventListener('change', (event) => {
+      const kind = event.target.closest('input[data-highlight-kind]');
+      if (kind) {
+        if (kind.checked) kinds.add(kind.value);
+        else kinds.delete(kind.value);
+        return;
+      }
+      const radio = event.target.closest('input[type="radio"][data-list]');
+      if (!radio) return;
+      lists[radio.dataset.list] = { ...lists[radio.dataset.list], chosen: radio.value || null };
+      repaintList(radio.dataset.list);
+      page.querySelector(`input[type="radio"][data-list="${radio.dataset.list}"][value="${CSS.escape(radio.value)}"]`)?.focus();
+    });
+    // Enter no campo "Nova turma/programa/plano" adiciona à lista em vez de enviar o formulário.
+    formEl.addEventListener('keydown', (event) => {
+      const input = event.target.closest('[data-add-input]');
+      if (!input || event.key !== 'Enter') return;
+      event.preventDefault();
+      addFrom(input.dataset.addInput);
+    });
+    formEl.addEventListener('input', (event) => {
+      const input = event.target.closest('[data-add-input]');
+      if (input) setAddError(input.dataset.addInput, null);
     });
   }
 
@@ -124,7 +273,9 @@ export function renderSettingsMentora({ root, session, api, navigate }) {
     }
     if (disposed || mine !== seq) return;
     if (data) {
-      mount(page, form(data));
+      lists = listsFromSettings(data);
+      kinds = new Set(Array.isArray(data.highlightKinds) ? data.highlightKinds : DEFAULT_HIGHLIGHT_KINDS);
+      mount(page, form(data, lists, kinds));
       wire();
     } else {
       mount(page, html`<div class="stack">${alert({ tone: 'danger', title: 'Não foi possível carregar as configurações', message: describeError(failure) })}<div class="row">${button({ label: 'Tentar de novo', variant: 'ghost', extra: { 'data-action': 'retry' } })}</div></div>`);

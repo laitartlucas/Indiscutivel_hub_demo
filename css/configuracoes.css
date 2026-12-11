@@ -44,3 +44,21 @@
   .cfg-actions .btn { flex: 1 1 auto; }
   .cfg-info { padding-inline: 18px; }
 }
+
+/* Padrões para novas alunas: uma lista por campo (turmas, programas, planos), com a opção padrão marcada. */
+.cfg-opts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.cfg-opts { margin: 0; padding: 16px 16px 14px; border: 1px solid var(--line); border-radius: var(--r-card, 14px); background: var(--paper-2); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cfg-opts-title { padding: 0 6px; font-size: 10.5px; letter-spacing: 0.14em; font-weight: 700; text-transform: uppercase; color: var(--ink-muted); }
+.cfg-opts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cfg-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 10px; border-radius: 10px; background: var(--white); border: 1px solid var(--line-soft); }
+.cfg-opt-none { background: transparent; border-style: dashed; }
+.cfg-opt-choice { flex: 1 1 140px; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.cfg-opt-choice span { overflow-wrap: break-word; min-width: 0; }
+.cfg-opt-none .cfg-opt-choice { color: var(--ink-muted); font-size: 13px; }
+.cfg-opt-choice input { accent-color: var(--green-700, #032a15); width: 16px; height: 16px; flex: none; }
+.cfg-opt-badge { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green-900, #032a15); background: var(--gold-100, #f3ead2); border: 1px solid var(--gold-500); border-radius: 999px; padding: 2px 8px; }
+.cfg-opt-remove { flex: none; }
+.cfg-opts-add { display: flex; align-items: flex-start; gap: 8px; }
+.cfg-opts-add .field { flex: 1; margin: 0; min-width: 0; }
+/* Alinha o botão ao meio do campo (abaixo do rótulo), mesmo quando aparece a mensagem de erro embaixo. */
+.cfg-opts-add .btn { margin-top: 30px; }

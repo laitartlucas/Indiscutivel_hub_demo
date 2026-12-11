@@ -197,9 +197,20 @@ export function lastMonths(n = 6, now = new Date()) {
 /** "Conquista" ou "Marco de faturamento" (a lista de conquistas recentes mistura os dois tipos, sem somar nada). */
 export const achievementKindLabel = (kind) => (kind === 'milestone' ? 'Marco de faturamento' : 'Conquista');
 
-/** Data curta 'dd/mm/aaaa' de um ISO (data ou data-hora). */
+const brasiliaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Data curta 'dd/mm/aaaa' de um ISO. Data sem hora ('AAAA-MM-DD') é só reordenada; data-hora é convertida para o dia de
+ * Brasília (um horário UTC entre 0h e 3h ainda é o dia anterior aqui).
+ */
 export function shortDate(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ''));
+  const text = String(iso ?? '');
+  let day = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+  if (!day && /^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    const at = new Date(text);
+    day = Number.isNaN(at.getTime()) ? text.slice(0, 10) : brasiliaDay.format(at);
+  }
+  const m = day ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
 }
 

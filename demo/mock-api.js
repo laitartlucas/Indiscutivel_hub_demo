@@ -2,9 +2,11 @@
 // API falsa da versão de demonstração: reproduz, em memória (com cópia em localStorage), as rotas de /api/v1
 // que o front usa, com os mesmos formatos de resposta, paginação, `version` otimista e erros problem+json do servidor.
 // Sem dependências. Os dados são todos fictícios (ver seed.js).
+import { DEFAULT_HIGHLIGHT_KINDS, HIGHLIGHT_KINDS } from '../shared/highlights.js';
 import { createGrowthDemo } from './mock-growth.js';
 import { createFollowupDemo } from './mock-followup.js';
 import { createWeeklyCheckinDemo } from './mock-weekly-checkin.js';
+import { createCustomerSuccessDemo } from './mock-customer-success.js';
 import { createMentoraDemo } from './mock-mentora.js';
 import { createTeamDemo } from './mock-team.js';
 import { createReportsDemo } from './mock-reports.js';
@@ -936,19 +938,37 @@ export function createDemoApi(options = {}) {
     return getLeadSources(new URLSearchParams());
   }
 
+  /** Como `reconcileDefaults` do servidor: padrão fora da lista entra no fim; mesma grafia ignorando maiúsculas vale a da lista. */
+  function reconcileMentoriaDefaults(m) {
+    const next = { ...m };
+    for (const [defaultKey, listKey] of [['defaultClassName', 'classOptions'], ['defaultProgram', 'programOptions'], ['defaultPlan', 'planOptions']]) {
+      const list = [...(next[listKey] ?? [])];
+      const chosen = next[defaultKey] ?? null;
+      if (chosen !== null) {
+        const match = list.find((o) => o.toLowerCase() === chosen.toLowerCase());
+        if (match) next[defaultKey] = match;
+        else list.push(chosen);
+      }
+      next[listKey] = list;
+    }
+    return next;
+  }
+
   const mentoriaPublic = () => ({ name: db.mentoria.name ?? null, welcomeMessage: db.mentoria.welcomeMessage ?? null });
 
   function readMentoriaSettings(searchParams) {
     requireAuth('admin');
     readQuery(searchParams, {}, {});
-    return { status: 200, body: { ...db.mentoria, accessUrl: options.baseUrl ?? globalThis.location?.origin ?? 'https://demo.local' } };
+    // Cópias salvas antes das listas (09/12/2026) não têm `*Options`: valem como listas vazias (+ o padrão antigo, se houver).
+    const m = reconcileMentoriaDefaults({ classOptions: [], programOptions: [], planOptions: [], highlightKinds: [...DEFAULT_HIGHLIGHT_KINDS], ...db.mentoria });
+    return { status: 200, body: { ...m, accessUrl: options.baseUrl ?? globalThis.location?.origin ?? 'https://demo.local' } };
   }
 
   function patchMentoriaSettings(body) {
     requireAuth('admin');
     const b = requireBody(body);
     const issues = createIssues();
-    const FIELDS = ['name', 'welcomeMessage', 'defaultClassName', 'defaultProgram', 'defaultPlan'];
+    const FIELDS = ['name', 'welcomeMessage', 'defaultClassName', 'defaultProgram', 'defaultPlan', 'classOptions', 'programOptions', 'planOptions', 'highlightKinds'];
     onlyKeys(b, FIELDS, issues);
     const patch = {};
     const text = (field, max, tooLong, multiline = false) => {
@@ -965,9 +985,30 @@ export function createDemoApi(options = {}) {
     text('defaultClassName', 80, 'Turma longa demais (máximo 80).');
     text('defaultProgram', 120, 'Programa longo demais (máximo 120).');
     text('defaultPlan', 80, 'Plano longo demais (máximo 80).');
+    // Mesmas regras do servidor (routes/mentora.ts): até 30 opções, aparadas, não vazias, sem repetir.
+    const list = (field, max, noun) => {
+      if (b[field] === undefined) return;
+      if (!Array.isArray(b[field]) || b[field].some((o) => typeof o !== 'string')) return void issues.add(field, 'Dados inválidos.');
+      const items = b[field].map((o) => o.trim());
+      if (items.some((o) => o === '')) return void issues.add(field, `${noun}: a opção não pode ficar em branco.`);
+      if (items.some((o) => [...o].length > max)) return void issues.add(field, `${noun}: opção longa demais (máximo ${max}).`);
+      if (items.some((o) => CONTROL_CHARS.test(o))) return void issues.add(field, `${noun}: a opção contém caracteres inválidos.`);
+      if (items.length > 30) return void issues.add(field, `${noun}: no máximo 30 opções.`);
+      if (new Set(items.map((o) => o.toLowerCase())).size !== items.length) return void issues.add(field, `${noun}: há opções repetidas.`);
+      patch[field] = items;
+    };
+    list('classOptions', 80, 'Turmas');
+    list('programOptions', 120, 'Programas');
+    list('planOptions', 80, 'Planos');
+    if (b.highlightKinds !== undefined) {
+      const k = b.highlightKinds;
+      if (!Array.isArray(k) || k.some((x) => !HIGHLIGHT_KINDS.includes(x))) issues.add('highlightKinds', 'Tipo de aviso inválido.');
+      else if (new Set(k).size !== k.length) issues.add('highlightKinds', 'Há tipos repetidos.');
+      else patch.highlightKinds = [...k];
+    }
     if (!FIELDS.some((k) => b[k] !== undefined)) issues.add('', 'Informe ao menos um campo para alterar.');
     issues.throwIfAny();
-    db.mentoria = { ...db.mentoria, ...patch };
+    db.mentoria = reconcileMentoriaDefaults({ classOptions: [], programOptions: [], planOptions: [], highlightKinds: [...DEFAULT_HIGHLIGHT_KINDS], ...db.mentoria, ...patch });
     return readMentoriaSettings(new URLSearchParams());
   }
 
@@ -1987,6 +2028,49 @@ export function createDemoApi(options = {}) {
     return { status: 200, body: { ...paginate(rows.map(notificationDto), query), unreadCount: own.filter((n) => !n.readAt).length } };
   }
 
+  // Aviso do dia (Fase 3): mesmas regras de routes/notifications.ts — só a aluna, uma vez por dia no fuso dela, com os
+  // tipos que a mentora destacou (últimos 7 dias; não lidos ou chegados depois do último aviso visto).
+  const DAY_MS = 86_400_000;
+  const localDay = (at, tzOffset) => new Date(at.getTime() - tzOffset * 60_000).toISOString().slice(0, 10);
+
+  function getDailyHighlight(searchParams) {
+    const u = requireAuth();
+    const { tzOffset } = readQuery(searchParams, { tzOffset: NOTIFICATION_QUERY.tzOffset }, { tzOffset: 0 });
+    const now = clock();
+    const today = localDay(now, tzOffset);
+    const none = { status: 200, body: { show: false, today, items: [] } };
+    if (u.role !== 'user') return none;
+    const kinds = Array.isArray(db.mentoria?.highlightKinds) ? db.mentoria.highlightKinds : DEFAULT_HIGHLIGHT_KINDS;
+    const seenOn = db.highlightSeen?.[u.id] ?? null;
+    if (kinds.length === 0 || (seenOn && seenOn >= today)) return none;
+    materializeNotifications(u, tzOffset);
+    persist();
+    const from = now.getTime() - 7 * DAY_MS;
+    const since = seenOn ? Date.parse(`${seenOn}T00:00:00Z`) + DAY_MS + tzOffset * 60_000 : null;
+    const items = db.notifications
+      .filter((n) => n.userId === u.id && kinds.includes(n.kind) && Date.parse(n.createdAt) >= from && (!n.readAt || since === null || Date.parse(n.createdAt) >= since))
+      .sort((a, b) => cmp(b.createdAt, a.createdAt) || cmp(a.id, b.id))
+      .slice(0, 6)
+      .map(notificationDto);
+    return { status: 200, body: { show: items.length > 0, today, items } };
+  }
+
+  function seeDailyHighlight(body) {
+    const u = requireAuth();
+    const b = requireBody(body ?? {});
+    const issues = createIssues();
+    onlyKeys(b, ['tzOffset'], issues);
+    const tzOffset = b.tzOffset ?? 0;
+    if (!Number.isInteger(tzOffset) || tzOffset < -840 || tzOffset > 840) issues.add('tzOffset', 'Fuso inválido.');
+    issues.throwIfAny();
+    const today = localDay(clock(), tzOffset);
+    if (u.role === 'user') {
+      db.highlightSeen ??= {};
+      if (!db.highlightSeen[u.id] || db.highlightSeen[u.id] < today) db.highlightSeen[u.id] = today;
+    }
+    return { status: 200, body: { seenOn: today } };
+  }
+
   function readNotification(id) {
     const u = requireAuth();
     const row = UUID.test(id) ? db.notifications.find((n) => n.id === id && n.userId === u.id) : null;
@@ -2408,6 +2492,11 @@ export function createDemoApi(options = {}) {
     findUser, studentDto, UUID, actor: () => findUser(realActorId ?? session?.userId),
   });
 
+  // Sucesso do Cliente (Fase 5; ver mock-customer-success.js).
+  const customerSuccess = createCustomerSuccessDemo({
+    getDb: () => db, clock, stamp, newId, Errors, createIssues, requireBody, onlyKeys, readVersion, requireStudent, findUser, UUID, CONTROL_CHARS,
+  });
+
   // Equipe e permissões (mesmas regras do servidor; ver mock-team.js). O guard central roda antes de cada rota.
   const team = createTeamDemo({
     getDb: () => db, stamp, newId, Errors, createIssues, requireBody, onlyKeys, requireAuth, readQuery, readName, fold, statusOf, findUser, UUID, CONTROL_CHARS,
@@ -2461,6 +2550,7 @@ export function createDemoApi(options = {}) {
     ...mentoriaPanel.routes,
     ...followupDemo.routes,
     ...weeklyCheckin.routes,
+    ...customerSuccess.routes,
     ...reports.routes,
     ...reports7.routes,
     ['POST', /^auth\/login$/, (_m, _q, body) => login(body)],
@@ -2525,6 +2615,8 @@ export function createDemoApi(options = {}) {
 
 
     ['GET', /^notifications$/, (_m, q) => listNotifications(q)],
+    ['GET', /^notifications\/daily-highlight$/, (_m, q) => getDailyHighlight(q)],
+    ['POST', /^notifications\/daily-highlight\/seen$/, (_m, _q, body) => seeDailyHighlight(body)],
     ['POST', /^notifications\/read-all$/, (_m, _q, body) => readAllNotifications(body)],
     ['POST', new RegExp(`^notifications/${SEG}/read$`), (m) => readNotification(m[1])],
     ['GET', /^search$/, (_m, q) => search(q)],

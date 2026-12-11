@@ -1,0 +1,81 @@
+/* Engajamento (Fase 3): celebração de conquistas e aviso do dia da aluna. */
+
+/* ---------- celebração: confete + cartão no centro (camada visual, não bloqueia cliques) ---------- */
+.celebration { position: fixed; inset: 0; z-index: 950; pointer-events: none; display: grid; place-items: center; padding: 24px; }
+.celebration-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
+.celebration-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  width: min(360px, 100%); padding: 30px 28px 26px; border-radius: 22px;
+  background: linear-gradient(160deg, var(--green-900) 0%, #0d3a22 100%); color: var(--white);
+  border: 1px solid rgba(220, 194, 137, 0.55); box-shadow: var(--shadow-modal), 0 0 0 6px rgba(220, 194, 137, 0.12);
+  overflow: hidden; animation: celebration-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.celebration-glow {
+  position: absolute; inset: -40% -40% auto; height: 160%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(220, 194, 137, 0.35), transparent 70%); animation: celebration-glow 2.4s ease-in-out infinite alternate;
+}
+.celebration-icon {
+  position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 8px; border-radius: 50%;
+  color: var(--green-900); background: radial-gradient(circle at 35% 30%, #f6ecd2, var(--gold-500) 60%, var(--gold-600));
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.6); animation: celebration-pop 700ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.celebration-kicker { position: relative; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-400); }
+.celebration-title { position: relative; font-family: var(--font-serif); font-weight: 500; font-size: 26px; line-height: 1.2; overflow-wrap: break-word; max-width: 100%; }
+.celebration-detail { position: relative; font-size: 14px; color: rgba(255, 255, 255, 0.82); }
+.celebration.is-leaving .celebration-card { animation: celebration-out 300ms ease-in both; }
+.celebration.is-leaving .celebration-confetti { opacity: 0; transition: opacity 300ms ease; }
+
+@keyframes celebration-in { from { opacity: 0; transform: translateY(24px) scale(0.86); } to { opacity: 1; transform: none; } }
+@keyframes celebration-out { to { opacity: 0; transform: translateY(-12px) scale(0.96); } }
+@keyframes celebration-pop { from { transform: scale(0.3) rotate(-25deg); } to { transform: none; } }
+@keyframes celebration-glow { from { opacity: 0.55; transform: translateY(0); } to { opacity: 1; transform: translateY(6%); } }
+
+/* ---------- aviso do dia (modal animado no Painel da aluna) ---------- */
+.daily-dialog { width: min(520px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 24px; overflow: hidden; background: var(--white); box-shadow: var(--shadow-modal); }
+.daily-dialog::backdrop { background: rgba(3, 42, 21, 0.45); backdrop-filter: blur(3px); animation: daily-fade 260ms ease both; }
+.daily-dialog[open] { animation: daily-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.daily-hero {
+  position: relative; padding: 28px 28px 22px; color: var(--white); overflow: hidden;
+  background: linear-gradient(150deg, var(--green-900) 0%, #134a2c 100%);
+}
+.daily-hero::after {
+  content: ''; position: absolute; right: -60px; top: -80px; width: 240px; height: 240px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(220, 194, 137, 0.45), transparent 70%); animation: celebration-glow 2.8s ease-in-out infinite alternate;
+}
+.daily-kicker { position: relative; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-400); }
+.daily-title { position: relative; margin: 8px 0 4px; font-family: var(--font-serif); font-weight: 500; font-size: 28px; line-height: 1.15; }
+.daily-sub { position: relative; margin: 0; font-size: 14px; color: rgba(255, 255, 255, 0.8); }
+.daily-list { list-style: none; margin: 0; padding: 18px 22px 6px; display: flex; flex-direction: column; gap: 10px; max-height: min(46vh, 420px); overflow: auto; }
+.daily-item { opacity: 0; animation: daily-item-in 420ms cubic-bezier(0.2, 1, 0.4, 1) both; animation-delay: 180ms; }
+.daily-item:nth-child(2) { animation-delay: 270ms; }
+.daily-item:nth-child(3) { animation-delay: 360ms; }
+.daily-item:nth-child(4) { animation-delay: 450ms; }
+.daily-item:nth-child(5) { animation-delay: 540ms; }
+.daily-item:nth-child(6) { animation-delay: 630ms; }
+.daily-link {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--paper-2); color: inherit; text-decoration: none; transition: border-color var(--t-fast, 0.15s) ease, transform var(--t-fast, 0.15s) ease;
+}
+a.daily-link:hover, a.daily-link:focus-visible { border-color: var(--gold-500); transform: translateY(-1px); }
+.daily-item-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--green-900); background: var(--gold-100, #f3ead2); border: 1px solid var(--gold-500); }
+.daily-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.daily-item-title { font-weight: 700; font-size: 14px; }
+.daily-item-body { font-size: 13px; color: var(--ink-muted); overflow-wrap: break-word; }
+.daily-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; }
+
+@keyframes daily-in { from { opacity: 0; transform: translateY(28px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes daily-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes daily-item-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-item { opacity: 1; }
+  .celebration-glow, .daily-hero::after { animation: none; }
+}
+
+/* ---------- Configurações: tipos de aviso no "aviso do dia" ---------- */
+.cfg-kinds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 18px; }
+.cfg-kind { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-soft); background: var(--white); cursor: pointer; }
+.cfg-kind input { accent-color: var(--green-900); width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.cfg-kind-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.cfg-kind-hint { font-size: 12.5px; color: var(--ink-muted); }
+.cfg-kinds-set { border: 0; margin: 0; padding: 0; min-width: 0; }

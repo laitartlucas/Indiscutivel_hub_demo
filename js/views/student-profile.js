@@ -11,7 +11,7 @@ import { openTrackedFormDialog } from '../ui/form-dialog.js';
 import { openPlanDialog } from './followup-dialogs.js';
 import { can } from '../lib/permissions.js';
 import { toast } from '../ui/toast.js';
-import { copyLinkDialog, linkDatesCheck, studentDialogBody, studentPayload, studentValidators } from './student-forms.js';
+import { copyLinkDialog, linkDatesCheck, loadStudentChoices, studentDialogBody, studentPayload, studentValidators } from './student-forms.js';
 import { mountStudentGrowth } from './student-growth.js';
 import { mountStudentCommercial } from './student-commercial.js';
 import { mountStudentFinance } from './student-finance.js';
@@ -265,10 +265,12 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
 
   async function edit() {
     const student = profile.student;
+    const { choices } = await loadStudentChoices(api);
+    if (disposed) return;
     const { saved, hadFailure } = await openTrackedFormDialog({
       title: 'Editar dados',
       submitLabel: 'Salvar',
-      body: studentDialogBody(student),
+      body: studentDialogBody(student, {}, choices),
       className: 'dialog-wide',
       validators: studentValidators(student),
       onMount: (dialog, formApi) => linkDatesCheck(dialog, formApi),

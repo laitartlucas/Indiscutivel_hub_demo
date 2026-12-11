@@ -80,12 +80,40 @@ export function studentPayload(values, { existing = null, sendAccess = false } =
 }
 
 /**
+ * Padrões da mentoria para o diálogo da aluna: `defaults` (a opção marcada de cada lista, para "Nova aluna") e `choices`
+ * (as listas, sugeridas nos campos). Quem não pode ler as Configurações (ex.: equipe sem a permissão) recebe tudo vazio.
+ */
+export async function loadStudentChoices(api) {
+  try {
+    const s = await api.get('/api/v1/mentora/settings');
+    const list = (v) => (Array.isArray(v) ? v.filter((o) => typeof o === 'string') : []);
+    return {
+      defaults: { className: s?.defaultClassName ?? '', program: s?.defaultProgram ?? '', plan: s?.defaultPlan ?? '' },
+      choices: { className: list(s?.classOptions), program: list(s?.programOptions), plan: list(s?.planOptions) },
+    };
+  } catch {
+    return { defaults: {}, choices: {} };
+  }
+}
+
+/**
  * Corpo do diálogo da aluna. Sem `existing`: criação, com e-mail editável e a caixa "Gerar o link de
  * acesso agora". Com `existing` (StudentDto): edição — o e-mail é o login e aparece só como texto, e os
  * campos vêm preenchidos.
  */
-export function studentDialogBody(existing, defaults = {}) {
+export function studentDialogBody(existing, defaults = {}, choices = {}) {
   const value = (key) => existing?.[key] ?? defaults[key] ?? '';
+  // Turma, programa e plano: as opções das Configurações viram sugestões (<datalist>); ainda dá para digitar outro valor.
+  const suggest = (key) => {
+    const list = (choices[key] ?? []).filter((o) => typeof o === 'string' && o.trim());
+    return list.length
+      ? {
+          extra: { list: `student-${key}-options` },
+          after: html`<datalist id="student-${key}-options">${list.map((o) => html`<option value="${o}"></option>`)}</datalist>`,
+          hint: 'Escolha uma opção das Configurações ou digite outra.',
+        }
+      : {};
+  };
   return html`${field({ id: 'student-name', label: 'Nome', name: 'name', required: true, maxlength: 120, autocomplete: 'off', value: value('name') })}
     ${existing
       ? html`<div class="field">
@@ -95,9 +123,9 @@ export function studentDialogBody(existing, defaults = {}) {
         </div>`
       : field({ id: 'student-email', label: 'E-mail', name: 'email', type: 'email', required: true, maxlength: 254, autocomplete: 'off', inputmode: 'email' })}
     <div class="form-grid">
-    ${field({ id: 'student-class', label: 'Turma', name: 'className', maxlength: 80, autocomplete: 'off', value: value('className') })}
-    ${field({ id: 'student-program', label: 'Programa', name: 'program', maxlength: 120, autocomplete: 'off', value: value('program') })}
-    ${field({ id: 'student-plan', label: 'Plano', name: 'plan', maxlength: 80, autocomplete: 'off', value: value('plan') })}
+    ${field({ id: 'student-class', label: 'Turma', name: 'className', maxlength: 80, autocomplete: 'off', value: value('className'), ...suggest('className') })}
+    ${field({ id: 'student-program', label: 'Programa', name: 'program', maxlength: 120, autocomplete: 'off', value: value('program'), ...suggest('program') })}
+    ${field({ id: 'student-plan', label: 'Plano', name: 'plan', maxlength: 80, autocomplete: 'off', value: value('plan'), ...suggest('plan') })}
     ${field({ id: 'student-phone', label: 'Telefone', name: 'phone', type: 'tel', maxlength: 20, autocomplete: 'off', hint: 'Com DDD. Exemplo: (11) 91234-5678', value: value('phone') })}
     ${field({ id: 'student-joined', label: 'Data de entrada', name: 'joinedOn', type: 'date', value: value('joinedOn') })}
     ${field({ id: 'student-ends', label: 'Data de término', name: 'endsOn', type: 'date', value: value('endsOn') })}

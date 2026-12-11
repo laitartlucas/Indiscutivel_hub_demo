@@ -1,3 +1,4 @@
+import { celebrate } from '../ui/celebrate.js';
 import { ApiError } from '../lib/api.js';
 import { mount } from '../lib/dom.js';
 import { attrs, html } from '../lib/html.js';
@@ -179,7 +180,10 @@ export const selfDeclaredBadge = () => html`<span class="rv-self">${icon('edit',
 export function announceChanges(changes) {
   // O tom premium tem segunda linha própria; nos demais a explicação vai junto da frase.
   for (const n of changeNotices(changes)) {
-    if (n.tone === 'premium') toast(n.message, { tone: 'premium', detail: n.detail, timeout: 8000 });
+    if (n.tone === 'premium') {
+      celebrate({ kind: 'milestone', title: n.message.replace(/^Marco alcançado:\s*/, ''), detail: n.detail });
+      toast(n.message, { tone: 'premium', detail: n.detail, timeout: 8000 });
+    }
     else toast(`${n.message}. ${n.detail}`, { tone: n.tone, timeout: 10000 });
   }
 }

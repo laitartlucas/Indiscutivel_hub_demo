@@ -31,7 +31,7 @@ import { createListLoader } from '../ui/list-view.js';
 import { actionMenu } from '../ui/menu.js';
 import { bindTableEdges, dataTable, pager, syncTableEdges } from '../ui/table.js';
 import { toast } from '../ui/toast.js';
-import { copyLinkDialog, linkDatesCheck, studentDialogBody, studentPayload, studentValidators } from './student-forms.js';
+import { copyLinkDialog, linkDatesCheck, loadStudentChoices, studentDialogBody, studentPayload, studentValidators } from './student-forms.js';
 
 const LIMIT = 20;
 const SEARCH_DELAY_MS = 300;
@@ -259,26 +259,18 @@ export function renderStudents({ root, session, api, navigate }) {
     loader.load();
   }
 
-  /** Padrões da mentoria (turma, programa, plano) como valores iniciais de "Nova aluna". Sem eles, o diálogo abre em branco. */
-  async function studentDefaults() {
-    try {
-      const s = await api.get('/api/v1/mentora/settings');
-      return { className: s.defaultClassName ?? '', program: s.defaultProgram ?? '', plan: s.defaultPlan ?? '' };
-    } catch {
-      return {};
-    }
-  }
-
   async function openCreateDialog() {
     let sendAccess = true;
     let created = null;
     let accessBox = null;
+    const { defaults, choices } = await loadStudentChoices(api);
+    if (loader.disposed) return;
     await loader.formDialog(
       {
         title: 'Nova aluna',
         submitLabel: 'Criar aluna',
         busyLabel: 'Criando…',
-        body: studentDialogBody(null, await studentDefaults()),
+        body: studentDialogBody(null, defaults, choices),
         className: 'dialog-wide',
         validators: studentValidators(null),
         onMount: (dialog, formApi) => {

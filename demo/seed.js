@@ -607,9 +607,13 @@ export function buildSeed(now) {
   const mentoria = {
     name: 'Autoridade Indiscutível',
     welcomeMessage: 'Bem-vinda ao seu espaço de crescimento. Aqui, estratégia vira rotina: um passo claro por vez.',
-    defaultClassName: null,
-    defaultProgram: null,
+    // Listas sugeridas em "Nova aluna" (a marcada vem preenchida); as mesmas turmas, programas e planos das alunas do exemplo.
+    defaultClassName: turmaH,
+    defaultProgram: twelve,
     defaultPlan: null,
+    classOptions: [turmaA, turmaH],
+    programOptions: [six, twelve],
+    planOptions: ['Essencial', 'Premium', 'VIP'],
   };
   // Notificações de exemplo (o resto nasce na consulta, a partir das tarefas e dos convites do exemplo). As chaves seguem
   // a mesma regra do servidor, então a consulta não duplica nada. Só a aluna demo tem avisos prontos: a mentora vê os

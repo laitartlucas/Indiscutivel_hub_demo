@@ -58,6 +58,9 @@ const ROUTES = [
   { pattern: '/marketing/campanhas/:id', view: 'campaignDetail', access: 'user' },
   { pattern: '/marketing/investimentos', view: 'marketingSpend', access: 'user' },
   { pattern: '/marketing/instagram', view: 'instagram', access: 'user' },
+  // Sucesso do Cliente (Fase 5): as fichas das clientes depois da venda.
+  { pattern: '/sucesso-do-cliente', view: 'customerSuccess', access: 'user' },
+  { pattern: '/sucesso-do-cliente/:id', view: 'customerSuccessDetail', access: 'user' },
   // Endereços antigos (antes da Central Comercial): levam à tela nova. `to` aceita os mesmos `:nome` do padrão; a
   // busca (?q=...) do endereço antigo é mantida (links da busca global e notificações antigas continuam valendo).
   { pattern: '/pessoas', to: '/comercial/contatos', access: 'user' },
