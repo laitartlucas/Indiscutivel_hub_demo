@@ -11,7 +11,7 @@ import { button, emptyState, searchField, selectField } from '../ui/components.j
 import { createListLoader } from '../ui/list-view.js';
 import { dataTable } from '../ui/table.js';
 import { daysBetween, endDate, endText, health, lastContact, sealName, weekOf } from '../../shared/customer-success.js';
-import { CS_BASE, CS_EYEBROW, clientHref, healthBadge, openClientDialog, openPhasesDialog, phaseDots, renewalCell, sealMark } from './customer-success-ui.js';
+import { CS_BASE, CS_EYEBROW, clientHref, healthBadge, loadProducts, openClientDialog, openPhasesDialog, phaseDots, renewalCell, sealMark } from './customer-success-ui.js';
 
 const HEALTH_FILTER = [
   { value: '', label: 'Todas' },
@@ -20,13 +20,24 @@ const HEALTH_FILTER = [
   { value: 'risk', label: 'Risco' },
 ];
 
+const NO_PRODUCT = 'none';
+/** Filtro de produto: os produtos que aparecem nas fichas (em ordem alfabética) e "Sem produto". */
+function productFilterOptions(clients) {
+  const byId = new Map();
+  for (const c of clients) if (c.productId) byId.set(c.productId, c.productName ?? 'Produto');
+  const named = [...byId].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([value, label]) => ({ value, label }));
+  return [{ value: '', label: 'Todos' }, ...named, ...(clients.some((c) => !c.productId) ? [{ value: NO_PRODUCT, label: 'Sem produto' }] : [])];
+}
+const matchesProduct = (c, product) => !product || (product === NO_PRODUCT ? !c.productId : c.productId === product);
+
 function columns(phases, today) {
   return [
     {
       key: 'name',
       label: 'Cliente',
-      render: (c) => html`<a class="lead-cell" href="${clientHref(c.id)}"><span class="lead-cell-text"><span class="lead-cell-name">${c.name}</span><span class="lead-cell-sub">${[c.niche, c.productName].filter(Boolean).join(' · ') || (c.personId ? 'Venda no Comercial' : 'Cadastro manual')}</span></span></a>`,
+      render: (c) => html`<a class="lead-cell" href="${clientHref(c.id)}"><span class="lead-cell-text"><span class="lead-cell-name">${c.name}</span><span class="lead-cell-sub">${c.niche || (c.personId ? 'Venda no Comercial' : 'Cadastro manual')}</span></span></a>`,
     },
+    { key: 'product', label: 'Produto', render: (c) => (c.productName ? c.productName : html`<span class="muted">sem produto</span>`) },
     { key: 'health', label: 'Saúde', nowrap: true, render: (c) => healthBadge(c, phases, today) },
     { key: 'phase', label: 'Fase', render: (c) => html`<span class="cs-phase-cell">${phaseDots(c)}<span class="muted">${phases[c.phase].name}</span></span>` },
     { key: 'week', label: 'Semana', align: 'end', nowrap: true, render: (c) => `${weekOf(c, today)}/${c.durationWeeks}` },
@@ -56,7 +67,7 @@ function columns(phases, today) {
 }
 
 export function renderCustomerSuccess({ root, session, api, navigate }) {
-  const state = { q: '', level: '' };
+  const state = { q: '', level: '', product: '' };
   let data = null;
 
   const disposeShell = renderShell({
@@ -70,7 +81,7 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     actions: html`${button({ label: 'Fases do método', variant: 'ghost', id: 'cs-phases', iconStart: icon('map') })}${button({ label: 'Nova cliente', id: 'cs-new', iconStart: icon('plus') })}`,
     content: html`<div class="toolbar">
         <div class="toolbar-search">${searchField({ id: 'cs-search', label: 'Buscar cliente', placeholder: 'Buscar por nome, nicho ou produto…' })}</div>
-        <div class="toolbar-actions">${selectField({ id: 'cs-level', label: 'Saúde', value: '', options: HEALTH_FILTER })}</div>
+        <div class="toolbar-actions"><div id="cs-product-slot" class="cs-product-slot"></div>${selectField({ id: 'cs-level', label: 'Saúde', value: '', options: HEALTH_FILTER })}</div>
       </div>
       <div id="list-region" aria-live="off"></div>
       <p class="muted cs-rule">Como a saúde é calculada: começa em 100. Checkpoint com mais de 7 dias tira 15 pontos, e com mais de 14 dias tira 35. Nota 7 ou 8 tira 10, e nota abaixo de 7 tira 25. Fase atrasada em relação à semana tira 20. De 80 a 100 é encantada, de 50 a 79 pede atenção e abaixo de 50 é risco.</p>`,
@@ -79,10 +90,25 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
   const region = root.querySelector('#list-region');
   const searchInput = root.querySelector('#cs-search');
   const levelSelect = root.querySelector('#cs-level');
+  const productSlot = root.querySelector('#cs-product-slot');
+
+  /** O filtro de produto muda com as fichas; se o produto escolhido sumiu da lista, volta para "Todos". */
+  // Só refaz o campo quando as opções mudam (refazer a cada filtro tiraria o foco de quem está usando o teclado).
+  let productKey = null;
+  function paintProductFilter(clients) {
+    const options = productFilterOptions(clients);
+    if (!options.some((o) => o.value === state.product)) state.product = '';
+    const key = JSON.stringify(options);
+    if (key === productKey) return;
+    productKey = key;
+    // Aparece quando alguma ficha tem produto (com uma só opção, o filtro não ajudaria).
+    mount(productSlot, options.some((o) => o.value && o.value !== NO_PRODUCT) ? selectField({ id: 'cs-product', label: 'Produto', value: state.product, options }) : html``);
+  }
 
   function paint() {
     if (!data) return;
     const { clients, phases, today } = data;
+    paintProductFilter(clients);
     if (clients.length === 0) {
       mount(
         region,
@@ -98,11 +124,16 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     const q = state.q.toLowerCase();
     const rows = clients
       .map((c) => ({ c, h: health(c, phases, today) }))
-      .filter(({ c, h }) => (!q || [c.name, c.niche, c.productName].filter(Boolean).join(' ').toLowerCase().includes(q)) && (!state.level || h.level === state.level))
+      .filter(
+        ({ c, h }) =>
+          (!q || [c.name, c.niche, c.productName].filter(Boolean).join(' ').toLowerCase().includes(q)) &&
+          (!state.level || h.level === state.level) &&
+          matchesProduct(c, state.product),
+      )
       .sort((x, y) => x.h.score - y.h.score || x.c.name.localeCompare(y.c.name, 'pt-BR'))
       .map(({ c }) => c);
     if (rows.length === 0) {
-      mount(region, emptyState({ iconName: 'search', title: 'Nenhuma cliente encontrada', message: 'Tente outro nome ou outra faixa de saúde.', action: button({ label: 'Limpar filtros', variant: 'ghost', extra: { 'data-action': 'clear-filters' } }) }));
+      mount(region, emptyState({ iconName: 'search', title: 'Nenhuma cliente encontrada', message: 'Tente outro nome, produto ou faixa de saúde.', action: button({ label: 'Limpar filtros', variant: 'ghost', extra: { 'data-action': 'clear-filters' } }) }));
       return;
     }
     mount(
@@ -123,7 +154,9 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
   });
 
   async function create() {
-    const outcome = await openClientDialog({ api, today: data?.today ?? new Date().toISOString().slice(0, 10) });
+    const products = await loadProducts(api);
+    if (loader.disposed) return;
+    const outcome = await openClientDialog({ api, today: data?.today ?? new Date().toISOString().slice(0, 10), products });
     if (loader.disposed) return;
     if (outcome.saved && outcome.result?.id) return void navigate(`/sucesso-do-cliente/${encodeURIComponent(outcome.result.id)}`);
     await loader.settle(outcome, 'Cliente cadastrada.');
@@ -138,7 +171,9 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     scheduleSearch.cancel();
     searchInput.value = '';
     levelSelect.value = '';
-    Object.assign(state, { q: '', level: '' });
+    const productSelect = productSlot.querySelector('#cs-product');
+    if (productSelect) productSelect.value = '';
+    Object.assign(state, { q: '', level: '', product: '' });
     paint();
     searchInput.focus();
   }
@@ -150,6 +185,11 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
   searchInput.addEventListener('input', (event) => scheduleSearch(event.target.value));
   levelSelect.addEventListener('change', (event) => {
     state.level = event.target.value;
+    paint();
+  });
+  productSlot.addEventListener('change', (event) => {
+    if (event.target.id !== 'cs-product') return;
+    state.product = event.target.value;
     paint();
   });
   root.querySelector('#cs-new').addEventListener('click', () => create());

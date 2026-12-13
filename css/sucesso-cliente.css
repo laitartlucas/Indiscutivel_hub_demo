@@ -73,3 +73,14 @@
   .cs-stepper { grid-template-columns: minmax(0, 1fr); }
   .cs-next { padding: 16px; }
 }
+
+/* Filtro de produto da lista: o campo entra direto na fila da barra (mesmas regras de largura dos outros filtros) e
+   nome de produto comprido não alarga a tela. */
+.cs-product-slot { display: contents; }
+.cs-product-slot select { max-width: 16rem; }
+@media (max-width: 768px) {
+  .cs-product-slot select { max-width: 100%; }
+}
+/* Produto na ficha: nome comprido quebra a linha em vez de passar da tela. */
+.cs-product { min-width: 0; max-width: 100%; }
+.cs-product .badge { height: auto; min-height: 24px; padding-block: 3px; white-space: normal; overflow-wrap: anywhere; }

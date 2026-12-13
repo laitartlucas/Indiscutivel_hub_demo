@@ -49,14 +49,16 @@ export function searchField({ id, label, placeholder }) {
 }
 
 /** <select> com as classes de .field. `options` é uma lista de { value, label }; `value` marca a opção selecionada. */
-export function selectField({ id, label, name = id, value, options }) {
+export function selectField({ id, label, name = id, value, options, hint }) {
+  const hintId = hint ? `${id}-hint` : null;
   return html`<div class="field">
     <label class="field-label" for="${id}">${label}</label>
     <div class="field-control">
-      <select id="${id}" name="${name}" class="field-input">
+      <select${attrs({ id, name, class: 'field-input', 'aria-describedby': hintId })}>
         ${options.map((o) => html`<option${attrs({ value: o.value, selected: o.value === value })}>${o.label}</option>`)}
       </select>
     </div>
+    ${hint ? html`<p class="field-hint" id="${hintId}">${hint}</p>` : ''}
   </div>`;
 }
 

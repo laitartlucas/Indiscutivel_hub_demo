@@ -1,5 +1,6 @@
 // Sucesso do Cliente (Fase 5): pedaços comuns da lista e da ficha (selo de saúde, bolinhas da fase, diálogos de
 // cadastro, checkpoint e fases). As regras ficam em web/shared/customer-success.js.
+import { listOf } from '../lib/commercial.js';
 import { attrs, html } from '../lib/html.js';
 import { formatDateOnly } from '../lib/format.js';
 import { badge, field, selectField } from '../ui/components.js';
@@ -47,8 +48,29 @@ const intError = (min, max, message) => (v) => {
 };
 const durationError = intError(4, 104, 'Use de 4 a 104 semanas.');
 
-/** Cadastrar (sem `client`) ou editar os dados da cliente. Quem veio de uma venda tem o nome do contato. */
-export async function openClientDialog({ api, client = null, today }) {
+/** Os produtos ativos da aluna, para escolher o da cliente. Sem rede, a lista vem vazia (o diálogo segue funcionando). */
+export async function loadProducts(api) {
+  try {
+    return listOf(await api.get('/api/v1/products?limit=100&archived=false'));
+  } catch {
+    return [];
+  }
+}
+
+/** Opções do produto: "Sem produto", os ativos e, se a cliente está num produto arquivado, ele também (para não sumir). */
+export function productOptions(products, client = null) {
+  const options = [{ value: '', label: 'Sem produto' }, ...products.map((p) => ({ value: p.id, label: p.name }))];
+  if (client?.productId && !products.some((p) => p.id === client.productId)) {
+    options.push({ value: client.productId, label: `${client.productName ?? 'Produto'} (arquivado)` });
+  }
+  return options;
+}
+
+/**
+ * Cadastrar (sem `client`) ou editar os dados da cliente. Quem veio de uma venda tem o nome do contato e começa com o
+ * produto da venda. `products` = produtos ativos da aluna (loadProducts).
+ */
+export async function openClientDialog({ api, client = null, today, products = [] }) {
   let result = null;
   const fromSale = Boolean(client?.personId);
   const outcome = await openTrackedFormDialog({
@@ -60,13 +82,14 @@ export async function openClientDialog({ api, client = null, today }) {
     className: 'cs-dialog',
     body: html`${field({ id: 'cs-name', label: 'Nome', name: 'name', maxlength: 120, required: true, value: client?.name ?? '', hint: fromSale ? 'Vem do contato no Comercial: para mudar, edite o contato.' : undefined, extra: fromSale ? { readonly: true } : {} })}
       ${field({ id: 'cs-niche', label: 'Nicho ou profissão (opcional)', name: 'niche', maxlength: 80, value: client?.niche ?? '' })}
+      ${selectField({ id: 'cs-client-product', label: 'Produto', name: 'productId', value: client?.productId ?? '', options: productOptions(products, client), hint: products.length ? 'O programa ou serviço que ela comprou, como o seu programa de aceleração.' : 'Cadastre seus programas e serviços em Produtos para escolher aqui.' })}
       <div class="form-grid form-grid-2">
         ${field({ id: 'cs-start', label: 'Início do acompanhamento', name: 'startsOn', type: 'date', required: true, value: client?.startsOn ?? today })}
         ${field({ id: 'cs-duration', label: 'Duração (semanas)', name: 'durationWeeks', type: 'number', inputmode: 'numeric', required: true, value: String(client?.durationWeeks ?? 26), extra: { min: '4', max: '104' } })}
       </div>`,
     validators: { name: nameError, niche: nicheError, startsOn: dateError, durationWeeks: durationError },
     onSubmit: async (values) => {
-      const body = { niche: values.niche.trim() || null, startsOn: values.startsOn, durationWeeks: Number(values.durationWeeks) };
+      const body = { niche: values.niche.trim() || null, productId: values.productId || null, startsOn: values.startsOn, durationWeeks: Number(values.durationWeeks) };
       if (!fromSale) body.name = values.name.trim();
       result = client
         ? await api.patch(`${CS_BASE}/clients/${encodeURIComponent(client.id)}`, { ...body, version: client.version })

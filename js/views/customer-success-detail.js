@@ -9,18 +9,18 @@ import { applySizes } from '../lib/widths.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { celebrate } from '../ui/celebrate.js';
-import { alert, button, emptyState, skeleton } from '../ui/components.js';
+import { alert, badge, button, emptyState, skeleton } from '../ui/components.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
 import { PHASE_SEAL_IDS, RENEWAL_OPTIONS, SPECIAL_SEALS, endDate, health, nextAction, sealMessage, sealName, toggleSeal, weekOf } from '../../shared/customer-success.js';
-import { CS_BASE, CS_EYEBROW, checkpointItem, healthBadge, openCheckpointDialog, openClientDialog, sealMark } from './customer-success-ui.js';
+import { CS_BASE, CS_EYEBROW, checkpointItem, healthBadge, loadProducts, openCheckpointDialog, openClientDialog, sealMark } from './customer-success-ui.js';
 
 function hero(c, phases, today) {
   const h = health(c, phases, today);
-  const sub = [c.niche, c.productName, c.saleClosedOn ? `comprou em ${formatDateOnly(c.saleClosedOn)}` : null].filter(Boolean).join(' · ');
+  const sub = [c.niche, c.saleClosedOn ? `comprou em ${formatDateOnly(c.saleClosedOn)}` : null].filter(Boolean).join(' · ');
   return html`<section class="od-hero cs-hero" aria-label="Resumo da cliente">
     <div class="od-hero-main">
-      <div class="lead-badges">${healthBadge(c, phases, today)}<span class="muted">${h.why.length ? h.why.join(' · ') : 'tudo em dia'}</span></div>
+      <div class="lead-badges">${c.productName ? html`<span class="cs-product" title="Produto">${badge(c.productName, 'accent')}</span>` : ''}${healthBadge(c, phases, today)}<span class="muted">${h.why.length ? h.why.join(' · ') : 'tudo em dia'}</span></div>
       <p class="muted">${sub || (c.personId ? 'Venda no Comercial' : 'Cadastro manual')} · semana ${weekOf(c, today)} de ${c.durationWeeks}</p>
     </div>
     <div class="od-actions">
@@ -200,7 +200,9 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
       } else if (outcome.hadFailure) await load();
     },
     edit: async () => {
-      const outcome = await openClientDialog({ api, client, today });
+      const products = await loadProducts(api);
+      if (disposed) return;
+      const outcome = await openClientDialog({ api, client, today, products });
       if (disposed) return;
       if (outcome.saved && outcome.result) {
         client = outcome.result;

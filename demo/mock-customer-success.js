@@ -23,12 +23,15 @@ const validDay = (s) => {
 const CONFLICT = 'Esta ficha mudou em outra tela. Recarregue para ver a versão atual.';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-// Exemplo da aluna demo: [id, nome, nicho, início (dias atrás), fase, selos, indicações, renovação, checkpoints [dias atrás, nota, texto]].
+// Exemplo da aluna demo: [id, nome, nicho, início (dias atrás), fase, selos, indicações, renovação, checkpoints [dias atrás, nota, texto], produto].
+// O produto é procurado pelo nome nos Produtos da aluna demo (demo/seed.js); sem ele, a ficha fica sem produto.
+const INDIVIDUAL = 'Mentoria Individual · 3 meses';
+const GROUP = 'Mentoria em Grupo · 6 semanas';
 const EXAMPLE = [
-  [1, 'Beatriz Nunes', 'psicóloga', 35, 0, [], 0, 'not_started', [[16, 6, 'Travada na frase de posicionamento.']]],
-  [2, 'Carla Mendes', 'advogada', 70, 1, ['phase_1'], 1, 'not_started', [[23, 8, 'Revisou a oferta.'], [9, 8, 'Bio ajustada, começou os 21 dias.']]],
-  [3, 'Daniela Prado', 'fisioterapeuta', 154, 3, ['phase_1', 'phase_2', 'phase_3', 'first_sale', 'consistency'], 2, 'scheduled', [[19, 9, 'Fechou 2 pacotes pelo funil novo.'], [12, 9, 'Organizou a agenda da semana.'], [5, 9, 'Documentou o onboarding das clientes.']]],
-  [4, 'Elisa Rocha', 'arquiteta', 21, 0, [], 0, 'not_started', [[2, 9, 'Formulário respondido, plano entregue.']]],
+  [1, 'Beatriz Nunes', 'psicóloga', 35, 0, [], 0, 'not_started', [[16, 6, 'Travada na frase de posicionamento.']], GROUP],
+  [2, 'Carla Mendes', 'advogada', 70, 1, ['phase_1'], 1, 'not_started', [[23, 8, 'Revisou a oferta.'], [9, 8, 'Bio ajustada, começou os 21 dias.']], INDIVIDUAL],
+  [3, 'Daniela Prado', 'fisioterapeuta', 154, 3, ['phase_1', 'phase_2', 'phase_3', 'first_sale', 'consistency'], 2, 'scheduled', [[19, 9, 'Fechou 2 pacotes pelo funil novo.'], [12, 9, 'Organizou a agenda da semana.'], [5, 9, 'Documentou o onboarding das clientes.']], INDIVIDUAL],
+  [4, 'Elisa Rocha', 'arquiteta', 21, 0, [], 0, 'not_started', [[2, 9, 'Formulário respondido, plano entregue.']], GROUP],
 ];
 
 export function createCustomerSuccessDemo(d) {
@@ -37,6 +40,9 @@ export function createCustomerSuccessDemo(d) {
   const table = (name) => (db()[name] ??= []);
   const today = () => brasiliaDay.format(d.clock());
   const fieldError = (field, message) => Errors.validation([{ field, message }]);
+
+  const productOf = (u, id) => (id ? table('products').find((p) => p.id === id && p.ownerId === u.id) ?? null : null);
+  const productIdByName = (ownerId, name) => table('products').find((p) => p.ownerId === ownerId && p.name === name)?.id ?? null;
 
   function seedIfMissing() {
     const state = db();
@@ -47,10 +53,10 @@ export function createCustomerSuccessDemo(d) {
     const t = today();
     const clients = table('csClients');
     const checkpoints = table('csCheckpoints');
-    EXAMPLE.forEach(([n, name, niche, startAgo, phase, seals, referrals, renewal, cps]) => {
+    EXAMPLE.forEach(([n, name, niche, startAgo, phase, seals, referrals, renewal, cps, productName]) => {
       const id = fixed('c5000000', n);
       if (clients.some((c) => c.id === id)) return;
-      clients.push({ id, ownerId: owner.id, personId: null, name, niche, startsOn: addDays(t, -startAgo), durationWeeks: 26, phase, seals: [...seals], referrals, renewal, dismissedAt: null, version: 1, createdAt: d.stamp() });
+      clients.push({ id, ownerId: owner.id, personId: null, productId: productIdByName(owner.id, productName), name, niche, startsOn: addDays(t, -startAgo), durationWeeks: 26, phase, seals: [...seals], referrals, renewal, dismissedAt: null, version: 1, createdAt: d.stamp() });
       cps.forEach(([ago, score, done], k) => {
         checkpoints.push({ id: fixed('c6000000', n * 10 + k), ownerId: owner.id, clientId: id, onDate: addDays(t, -ago), score, done, stuck: null, nextStep: null, createdAt: d.stamp() });
       });
@@ -70,25 +76,32 @@ export function createCustomerSuccessDemo(d) {
   function sync(u) {
     seedIfMissing();
     const clients = table('csClients');
-    for (const [personId, sale] of latestSales(u)) {
+    const sales = latestSales(u);
+    // Fichas de uma cópia salva de antes do produto (como a migração 0043): o produto da venda, ou o do exemplo.
+    for (const c of clients) {
+      if (c.ownerId !== u.id || c.productId !== undefined) continue;
+      const example = EXAMPLE.find(([n]) => fixed('c5000000', n) === c.id);
+      c.productId = (c.personId ? sales.get(c.personId)?.productId : example ? productIdByName(u.id, example[9]) : null) ?? null;
+    }
+    for (const [personId, sale] of sales) {
       if (clients.some((c) => c.ownerId === u.id && c.personId === personId)) continue;
       const person = db().people.find((p) => p.id === personId && p.ownerId === u.id);
       if (!person) continue;
-      clients.push({ id: d.newId(), ownerId: u.id, personId, name: person.name, niche: null, startsOn: sale.closedOn, durationWeeks: 26, phase: 0, seals: [], referrals: 0, renewal: 'not_started', dismissedAt: null, version: 1, createdAt: d.stamp() });
+      clients.push({ id: d.newId(), ownerId: u.id, personId, productId: productOf(u, sale.productId)?.id ?? null, name: person.name, niche: null, startsOn: sale.closedOn, durationWeeks: 26, phase: 0, seals: [], referrals: 0, renewal: 'not_started', dismissedAt: null, version: 1, createdAt: d.stamp() });
     }
   }
 
   function dto(u, c, sales = latestSales(u)) {
     const person = c.personId ? db().people.find((p) => p.id === c.personId && p.ownerId === u.id) : null;
     const sale = c.personId ? sales.get(c.personId) : null;
-    const product = sale?.productId ? db().products.find((p) => p.id === sale.productId && p.ownerId === u.id) : null;
+    const product = productOf(u, c.productId);
     const cps = table('csCheckpoints')
       .filter((cp) => cp.ownerId === u.id && cp.clientId === c.id)
       .sort((a, b) => b.onDate.localeCompare(a.onDate) || b.createdAt.localeCompare(a.createdAt))
       .map(({ id, onDate, score, done, stuck, nextStep }) => ({ id, onDate, score, done, stuck, nextStep }));
     return {
       id: c.id, personId: c.personId, name: person?.name ?? c.name, niche: c.niche, startsOn: c.startsOn, durationWeeks: c.durationWeeks, phase: c.phase,
-      seals: [...c.seals], referrals: c.referrals, renewal: c.renewal, productName: product?.name ?? null, saleClosedOn: sale?.closedOn ?? null,
+      seals: [...c.seals], referrals: c.referrals, renewal: c.renewal, productId: product ? c.productId : null, productName: product?.name ?? null, saleClosedOn: sale?.closedOn ?? null,
       lastCheckpointOn: cps[0]?.onDate ?? null, lastScore: cps[0]?.score ?? null, checkpoints: cps, version: c.version,
     };
   }
@@ -122,6 +135,13 @@ export function createCustomerSuccessDemo(d) {
     return v;
   }
 
+  /** Produto da ficha: um dos Produtos da própria aluna (mesma mensagem do servidor), ou null. */
+  function readProduct(u, v, issues) {
+    if (v === null || v === '') return null;
+    if (typeof v !== 'string' || !d.UUID.test(v) || !productOf(u, v)) return void issues.add('productId', 'Produto não encontrado.');
+    return v;
+  }
+
   function list() {
     const u = d.requireStudent();
     sync(u);
@@ -137,10 +157,11 @@ export function createCustomerSuccessDemo(d) {
     const u = d.requireStudent();
     const b = d.requireBody(body);
     const issues = d.createIssues();
-    d.onlyKeys(b, ['name', 'niche', 'startsOn', 'durationWeeks'], issues);
+    d.onlyKeys(b, ['name', 'niche', 'startsOn', 'durationWeeks', 'productId'], issues);
     const row = {
       name: readName(b.name, issues), niche: readNiche(b.niche, issues), startsOn: readDate(b.startsOn, 'startsOn', issues),
       durationWeeks: readInt(b.durationWeeks, 'durationWeeks', 4, 104, 'Use de 4 a 104 semanas.', issues),
+      productId: b.productId === undefined ? null : readProduct(u, b.productId, issues),
     };
     if (issues.list.length) throw Errors.validation(issues.list);
     seedIfMissing();
@@ -159,7 +180,7 @@ export function createCustomerSuccessDemo(d) {
     const u = d.requireStudent();
     const b = d.requireBody(body);
     const issues = d.createIssues();
-    const keys = ['name', 'niche', 'startsOn', 'durationWeeks', 'phase', 'seals', 'referrals', 'renewal'];
+    const keys = ['name', 'niche', 'startsOn', 'durationWeeks', 'phase', 'seals', 'referrals', 'renewal', 'productId'];
     d.onlyKeys(b, [...keys, 'version'], issues);
     const version = d.readVersion(b.version, issues);
     if (!keys.some((k) => b[k] !== undefined)) issues.add('', 'Informe ao menos um campo para alterar.');
@@ -168,6 +189,7 @@ export function createCustomerSuccessDemo(d) {
     if (b.niche !== undefined) next.niche = readNiche(b.niche, issues);
     if (b.startsOn !== undefined) next.startsOn = readDate(b.startsOn, 'startsOn', issues);
     if (b.durationWeeks !== undefined) next.durationWeeks = readInt(b.durationWeeks, 'durationWeeks', 4, 104, 'Use de 4 a 104 semanas.', issues);
+    if (b.productId !== undefined) next.productId = readProduct(u, b.productId, issues);
     if (b.phase !== undefined) next.phase = readInt(b.phase, 'phase', 0, 3, 'Fase inválida.', issues);
     if (b.referrals !== undefined) next.referrals = readInt(b.referrals, 'referrals', 0, 999, 'Use 0 ou mais.', issues);
     if (b.renewal !== undefined) {
