@@ -2,7 +2,10 @@
 // Indiscutível" (aba Minhas alunas). Compartilhado entre a tela, a demonstração e o servidor (validação das fases).
 // Datas sempre como AAAA-MM-DD; `today` vem de quem chama (o dia local da aluna).
 
-/** As 4 fases do Modelo IMS: o ponto de partida; a aluna troca nomes, semanas, desafio e selo nas fases dela. */
+/**
+ * As 4 fases do Modelo IMS: o ponto de partida. Nas Configurações a aluna monta o método dela (de 2 a 8 fases) e troca
+ * nomes, semanas, desafio e selo de cada uma.
+ */
 export const DEFAULT_PHASES = [
   {
     name: 'Método validado',
@@ -42,18 +45,40 @@ export const DEFAULT_PHASES = [
   },
 ];
 
-/** Campos de cada fase e os limites (mesmos no servidor e na tela). */
-export const PHASE_LIMITS = { name: 40, challenge: 80, challengeRule: 300, seal: 40, criteria: 300, weeksMax: 52, challengeDaysMax: 90 };
+/** Campos de cada fase e os limites (mesmos no servidor e na tela). `min`/`max` = quantas fases o método pode ter. */
+export const PHASE_LIMITS = { name: 40, challenge: 80, challengeRule: 300, seal: 40, criteria: 300, weeksMax: 52, challengeDaysMax: 90, min: 2, max: 8 };
 
-/** Selos especiais da jornada (além dos 4 selos das fases). */
-export const SPECIAL_SEALS = [
+/**
+ * Selos especiais (além do selo de cada fase): o ponto de partida. A aluna cria, renomeia e remove os dela nas
+ * Configurações. O de id `consistency` sai sozinho com 4 checkpoints em 35 dias enquanto estiver na lista.
+ */
+export const DEFAULT_SEALS = [
   { id: 'first_sale', name: 'Primeira venda', msg: 'a primeira venda depois que entrou na mentoria' },
   { id: 'testimonial', name: 'Depoimento gravado', msg: 'o primeiro depoimento de uma cliente dela' },
   { id: 'consistency', name: '4 checkpoints em dia', msg: 'um mês inteiro de checkpoints em dia' },
   { id: 'first_referral', name: 'Primeira indicação', msg: 'indicar uma amiga para a mentoria' },
 ];
-export const PHASE_SEAL_IDS = ['phase_1', 'phase_2', 'phase_3', 'phase_4'];
-export const SEAL_IDS = [...PHASE_SEAL_IDS, ...SPECIAL_SEALS.map((s) => s.id)];
+export const SEAL_LIMITS = { name: 40, msg: 200, max: 12 };
+/** Id do selo que sai sozinho com os checkpoints em dia. */
+export const CONSISTENCY_SEAL = 'consistency';
+/** Selo de cada fase: phase_1 ... phase_8 (o número da fase, a partir de 1). */
+export const phaseSealId = (i) => `phase_${i + 1}`;
+const PHASE_SEAL = /^phase_([1-8])$/;
+/** Índice da fase de um selo de fase (0 a 7), ou -1 para selo especial. */
+export function phaseIndexOf(id) {
+  const m = PHASE_SEAL.exec(String(id));
+  return m ? Number(m[1]) - 1 : -1;
+}
+/** Todos os selos válidos do método, na ordem de exibição: os das fases e depois os especiais. */
+export function sealIds(phases, seals) {
+  return [...phases.map((_, i) => phaseSealId(i)), ...seals.map((s) => s.id)];
+}
+/** Formato do id de um selo especial criado pela aluna (a tela gera; servidor e demo conferem). `phase_*` é das fases. */
+export const CUSTOM_SEAL_ID = /^[a-z][a-z0-9_]{2,39}$/;
+/** Id novo para um selo criado na tela. */
+export function newSealId() {
+  return `seal_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
 
 /** Andamento da renovação, na ordem do seletor. */
 export const RENEWAL_OPTIONS = [
@@ -104,8 +129,8 @@ export function phaseBounds(client, phases) {
 export function expectedPhase(client, phases, today) {
   const w = weekOf(client, today) - 1;
   const bounds = phaseBounds(client, phases);
-  for (let i = 0; i < 4; i++) if (w < bounds[i][1]) return i;
-  return 3;
+  for (let i = 0; i < phases.length; i++) if (w < bounds[i][1]) return i;
+  return phases.length - 1;
 }
 /** Fim do acompanhamento (início + duração). */
 export function endDate(client) {
@@ -167,41 +192,41 @@ export function nextAction(client, phases, today) {
   if (toEnd <= 60 && toEnd >= 0 && client.renewal === 'not_started') {
     return { title: 'Marcar a sessão de retrospectiva', detail: `Faltam ${toEnd} dias para o fim. A renovação começa agora, com o mapa da evolução dela.` };
   }
-  if ((client.lastScore ?? 0) >= 9 && client.referrals === 0 && client.seals.includes('phase_2')) {
+  if ((client.lastScore ?? 0) >= 9 && client.referrals === 0 && client.seals.includes(phaseSealId(1))) {
     return { title: 'Momento de pedir indicação', detail: `Nota ${client.lastScore} e selo ${phases[1].seal} conquistado. Ela está no pico: faça o convite para indicar.` };
   }
-  if (!client.seals.includes(PHASE_SEAL_IDS[client.phase])) {
+  if (!client.seals.includes(phaseSealId(client.phase))) {
     const p = phases[client.phase];
     return { title: `Puxar o desafio da fase ${client.phase + 1}`, detail: `${p.challenge}: ${p.challengeRule}` };
   }
   return { title: 'Celebrar e manter o ritmo', detail: 'Ela está encantada. Reconheça uma conquista dela no grupo esta semana.' };
 }
 
-/** Nome de um selo (os das fases vêm das fases da aluna). */
-export function sealName(id, phases) {
-  const i = PHASE_SEAL_IDS.indexOf(id);
-  if (i >= 0) return phases[i].seal;
-  return SPECIAL_SEALS.find((s) => s.id === id)?.name ?? id;
+/** Nome de um selo (os das fases vêm das fases da aluna; os especiais, da lista dela). */
+export function sealName(id, phases, seals) {
+  const i = phaseIndexOf(id);
+  if (i >= 0) return phases[i]?.seal ?? id;
+  return seals.find((s) => s.id === id)?.name ?? id;
 }
 
 /**
  * Entregar ou retirar um selo: devolve os selos e a fase novos. Entregar o selo da fase atual avança para a próxima
- * (até a 4), como no painel.
+ * (até a última), como no painel.
  */
-export function toggleSeal(client, id) {
+export function toggleSeal(client, id, phases, seals) {
   const had = client.seals.includes(id);
-  const seals = had ? client.seals.filter((s) => s !== id) : [...client.seals, id];
-  const i = PHASE_SEAL_IDS.indexOf(id);
-  const phase = !had && i === client.phase && client.phase < 3 ? client.phase + 1 : client.phase;
-  return { seals: SEAL_IDS.filter((s) => seals.includes(s)), phase, awarded: !had };
+  const next = had ? client.seals.filter((s) => s !== id) : [...client.seals, id];
+  const i = phaseIndexOf(id);
+  const phase = !had && i === client.phase && client.phase < phases.length - 1 ? client.phase + 1 : client.phase;
+  return { seals: sealIds(phases, seals).filter((s) => next.includes(s)), phase, awarded: !had };
 }
 
 /** Mensagem pronta para a aluna mandar quando a cliente ganha um selo. */
-export function sealMessage(clientName, id, phases) {
-  const name = sealName(id, phases);
-  const i = PHASE_SEAL_IDS.indexOf(id);
-  const meaning = i >= 0 ? phases[i].criteria : SPECIAL_SEALS.find((s) => s.id === id)?.msg ?? '';
-  const next = i >= 0 && i < 3 ? `\nAgora começa a fase ${i + 2}: ${phases[i + 1].name}. O seu desafio é o ${phases[i + 1].challenge}.` : '';
+export function sealMessage(clientName, id, phases, seals) {
+  const name = sealName(id, phases, seals);
+  const i = phaseIndexOf(id);
+  const meaning = i >= 0 ? phases[i]?.criteria ?? '' : seals.find((s) => s.id === id)?.msg ?? '';
+  const next = i >= 0 && i < phases.length - 1 ? `\nAgora começa a fase ${i + 2}: ${phases[i + 1].name}. O seu desafio é o ${phases[i + 1].challenge}.` : '';
   const first = String(clientName).trim().split(/\s+/)[0] || clientName;
   return `${first}, você acabou de conquistar o selo ${name}!\nIsso significa: ${String(meaning).replace(/\.$/, '').toLowerCase()}.\nEu vi cada passo seu até aqui e estou muito orgulhosa.${next}\nBora celebrar!`;
 }
@@ -214,11 +239,13 @@ export function endText(client, today) {
   return null;
 }
 
-/** Valida e normaliza as 4 fases (servidor e tela). Devolve `{ ok, phases }` ou `{ ok: false, field, message }`. */
+/** Valida e normaliza as fases (2 a 8; servidor e tela). Devolve `{ ok, phases }` ou `{ ok: false, field, message }`. */
 export function normalizePhases(input) {
-  if (!Array.isArray(input) || input.length !== 4) return { ok: false, field: 'phases', message: 'Informe as 4 fases.' };
+  if (!Array.isArray(input) || input.length < PHASE_LIMITS.min || input.length > PHASE_LIMITS.max) {
+    return { ok: false, field: 'phases', message: `O método precisa ter de ${PHASE_LIMITS.min} a ${PHASE_LIMITS.max} fases.` };
+  }
   const out = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < input.length; i++) {
     const p = input[i] ?? {};
     const text = (key, max, label, required = true) => {
       const v = typeof p[key] === 'string' ? p[key].trim().replace(/\s+/g, ' ') : '';
@@ -248,4 +275,32 @@ export function normalizePhases(input) {
     out.push(phase);
   }
   return { ok: true, phases: out };
+}
+
+/**
+ * Valida e normaliza os selos especiais (0 a 12; servidor e tela): id no formato de CUSTOM_SEAL_ID e sem repetir,
+ * nome (até 40) e significado (até 200). Devolve `{ ok, seals }` ou `{ ok: false, field, message }`.
+ */
+export function normalizeSeals(input) {
+  if (!Array.isArray(input) || input.length > SEAL_LIMITS.max) return { ok: false, field: 'seals', message: `Use no máximo ${SEAL_LIMITS.max} selos especiais.` };
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < input.length; i++) {
+    const s = input[i] ?? {};
+    const id = typeof s.id === 'string' ? s.id : '';
+    if (!CUSTOM_SEAL_ID.test(id) || id.startsWith('phase_') || seen.has(id)) return { ok: false, field: `seals.${i}.id`, message: `Selo ${i + 1} inválido. Recarregue a página e tente de novo.` };
+    seen.add(id);
+    const text = (key, max, label) => {
+      const v = typeof s[key] === 'string' ? s[key].trim().replace(/\s+/g, ' ') : '';
+      if (!v) return { error: `Informe ${label} do selo ${i + 1}.` };
+      if (v.length > max) return { error: `${label[0].toUpperCase()}${label.slice(1)} do selo ${i + 1} passou de ${max} caracteres.` };
+      return { value: v };
+    };
+    const name = text('name', SEAL_LIMITS.name, 'o nome');
+    if (name.error) return { ok: false, field: `seals.${i}.name`, message: name.error };
+    const msg = text('msg', SEAL_LIMITS.msg, 'o significado');
+    if (msg.error) return { ok: false, field: `seals.${i}.msg`, message: msg.error };
+    out.push({ id, name: name.value, msg: msg.value });
+  }
+  return { ok: true, seals: out };
 }

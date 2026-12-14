@@ -84,3 +84,18 @@
 /* Produto na ficha: nome comprido quebra a linha em vez de passar da tela. */
 .cs-product { min-width: 0; max-width: 100%; }
 .cs-product .badge { height: auto; min-height: 24px; padding-block: 3px; white-space: normal; overflow-wrap: anywhere; }
+
+/* Configurações → Sucesso do Cliente: o método da aluna (fases e selos especiais). */
+.cs-method-body { padding: 0 26px 6px; }
+.cs-method-row { justify-content: flex-start; }
+.cs-seal-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cs-seal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 16px 2px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.cs-seal-row-side { display: flex; align-items: center; gap: 8px; padding-top: 26px; }
+.cs-method-note { margin: 0; }
+.cs-method-save { justify-content: flex-end; }
+.cs-method-link { margin: 12px 0 0; font-size: 13px; }
+@media (max-width: 768px) {
+  .cs-method-body { padding-inline: 18px; }
+  .cs-seal-row { grid-template-columns: minmax(0, 1fr); }
+  .cs-seal-row-side { padding-top: 0; padding-bottom: 12px; justify-content: space-between; }
+}

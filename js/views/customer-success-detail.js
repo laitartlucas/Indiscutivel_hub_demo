@@ -12,7 +12,7 @@ import { celebrate } from '../ui/celebrate.js';
 import { alert, badge, button, emptyState, skeleton } from '../ui/components.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
-import { PHASE_SEAL_IDS, RENEWAL_OPTIONS, SPECIAL_SEALS, endDate, health, nextAction, sealMessage, sealName, toggleSeal, weekOf } from '../../shared/customer-success.js';
+import { CONSISTENCY_SEAL, RENEWAL_OPTIONS, endDate, health, nextAction, phaseIndexOf, sealIds, sealMessage, sealName, toggleSeal, weekOf } from '../../shared/customer-success.js';
 import { CS_BASE, CS_EYEBROW, checkpointItem, healthBadge, loadProducts, openCheckpointDialog, openClientDialog, sealMark } from './customer-success-ui.js';
 
 function hero(c, phases, today) {
@@ -66,17 +66,18 @@ function phaseCard(c, phases) {
   </section>`;
 }
 
-function sealsCard(c, phases) {
-  const all = [...PHASE_SEAL_IDS, ...SPECIAL_SEALS.map((s) => s.id)];
+function sealsCard(c, phases, seals) {
+  const all = sealIds(phases, seals);
   return html`<section class="lead-card" aria-labelledby="cs-seals-title">
     <div class="od-card-head cs-card-head"><h2 id="cs-seals-title" class="lead-card-title">Selos</h2><span class="muted">Toque para entregar ou retirar</span></div>
     <div class="cs-seal-grid">
       ${all.map((id) => {
         const on = c.seals.includes(id);
-        return html`<button${attrs({ type: 'button', class: `cs-seal${on ? ' is-on' : ''}`, 'data-action': 'seal', 'data-seal': id, 'aria-pressed': String(on) })}>${sealMark(id)}<span>${sealName(id, phases)}</span></button>`;
+        return html`<button${attrs({ type: 'button', class: `cs-seal${on ? ' is-on' : ''}`, 'data-action': 'seal', 'data-seal': id, 'aria-pressed': String(on) })}>${sealMark(id)}<span>${sealName(id, phases, seals)}</span></button>`;
       })}
     </div>
     <div id="cs-message"></div>
+    <p class="muted cs-method-link"><a href="#/configuracoes/sucesso-do-cliente">Editar fases e selos nas Configurações</a></p>
   </section>`;
 }
 
@@ -106,6 +107,7 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
   let seq = 0;
   let client = null;
   let phases = null;
+  let seals = null;
   let today = null;
   let busy = false;
   let message = null; // { id, text }: a mensagem pronta do último selo entregue
@@ -128,7 +130,7 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
       page,
       html`${hero(client, phases, today)}${nextCard(client, phases, today)}
         <div class="lead-grid">
-          <div class="lead-side">${phaseCard(client, phases)}${sealsCard(client, phases)}</div>
+          <div class="lead-side">${phaseCard(client, phases)}${sealsCard(client, phases, seals)}</div>
           <div class="lead-side">${timeCard(client, today)}${relationCard(client)}${checkpointsCard(client)}</div>
         </div>`,
     );
@@ -154,7 +156,7 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
     try {
       const [fresh, list] = await Promise.all([api.get(url), phases ? null : api.get(`${CS_BASE}/`)]);
       if (disposed || mine !== seq) return;
-      if (list) ({ phases, today } = list);
+      if (list) ({ phases, seals, today } = list);
       client = fresh;
       paint();
     } catch (error) {
@@ -192,9 +194,10 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
       if (outcome.saved && outcome.result?.client) {
         client = outcome.result.client;
         if (outcome.result.consistencyAwarded) {
-          message = { id: 'consistency', text: sealMessage(client.name, 'consistency', phases) };
-          celebrate({ kind: 'achievement', kicker: 'Selo conquistado', title: `${client.name} conquistou o selo ${sealName('consistency', phases)}`, detail: 'Um mês inteiro de checkpoints em dia.' });
-          toast('Checkpoint registrado. Ela ganhou o selo 4 checkpoints em dia!', { tone: 'success' });
+          const name = sealName(CONSISTENCY_SEAL, phases, seals);
+          message = { id: CONSISTENCY_SEAL, text: sealMessage(client.name, CONSISTENCY_SEAL, phases, seals) };
+          celebrate({ kind: 'achievement', kicker: 'Selo conquistado', title: `${client.name} conquistou o selo ${name}`, detail: 'Um mês inteiro de checkpoints em dia.' });
+          toast(`Checkpoint registrado. Ela ganhou o selo ${name}!`, { tone: 'success' });
         } else toast('Checkpoint registrado.', { tone: 'success' });
         paint();
       } else if (outcome.hadFailure) await load();
@@ -237,18 +240,18 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
     },
     seal: async (target) => {
       const id = target.dataset.seal;
-      const next = toggleSeal(client, id);
-      const name = sealName(id, phases);
+      const next = toggleSeal(client, id, phases, seals);
+      const name = sealName(id, phases, seals);
       const ok = await save({ seals: next.seals, phase: next.phase }, next.awarded ? null : 'Selo retirado.');
       if (!ok || disposed) return;
       if (next.awarded) {
-        const i = PHASE_SEAL_IDS.indexOf(id);
-        message = { id, text: sealMessage(client.name, id, phases) };
+        const i = phaseIndexOf(id);
+        message = { id, text: sealMessage(client.name, id, phases, seals) };
         celebrate({
           kind: 'achievement',
           kicker: 'Selo conquistado',
           title: `${client.name} conquistou o selo ${name}`,
-          detail: i >= 0 ? (i < 3 ? `Fase ${i + 1} concluída. Próxima parada: ${phases[i + 1].name}.` : 'Ela chegou ao fim da jornada.') : 'Um marco que merece ser lembrado.',
+          detail: i >= 0 ? (i < phases.length - 1 ? `Fase ${i + 1} concluída. Próxima parada: ${phases[i + 1].name}.` : 'Ela chegou ao fim da jornada.') : 'Um marco que merece ser lembrado.',
         });
         toast(`Selo ${name} entregue.`, { tone: 'success' });
         paintMessage();

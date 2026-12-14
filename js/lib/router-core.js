@@ -72,6 +72,8 @@ const ROUTES = [
   { pattern: '/empresas', to: '/comercial/contatos', access: 'user' },
   { pattern: '/empresas/:id', to: '/comercial/contatos', access: 'user' },
   { pattern: '/configuracoes', view: 'settings', access: 'user' },
+  // Sucesso do Cliente: o método da aluna (fases e selos especiais), pedido de 14/12/2026.
+  { pattern: '/configuracoes/sucesso-do-cliente', view: 'settingsCustomerSuccess', access: 'user' },
   { pattern: '/tarefas', view: 'tasks', access: 'user' },
   { pattern: '/calendario', view: 'calendar', access: 'user' },
   { pattern: '/metas', view: 'goals', access: 'user' },

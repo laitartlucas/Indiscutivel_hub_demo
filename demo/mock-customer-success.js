@@ -4,11 +4,15 @@
 // primeira vez que a aluna demo abre a tela, também numa cópia salva de antes (nada do que a pessoa fez é apagado).
 import {
   CONSISTENCY,
+  CONSISTENCY_SEAL,
   DEFAULT_PHASES,
+  DEFAULT_SEALS,
+  PHASE_LIMITS,
   RENEWAL_IDS,
-  SEAL_IDS,
   addDays,
   normalizePhases,
+  normalizeSeals,
+  sealIds,
 } from '../shared/customer-success.js';
 
 const uid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -108,6 +112,12 @@ export function createCustomerSuccessDemo(d) {
 
   const settingsOf = (u) => table('csSettings').find((s) => s.ownerId === u.id) ?? null;
   const phasesOf = (u) => settingsOf(u)?.phases ?? clone(DEFAULT_PHASES);
+  const sealsOf = (u) => settingsOf(u)?.seals ?? clone(DEFAULT_SEALS);
+  /** Mesmo formato do servidor (methodDto). */
+  const methodBody = (u) => {
+    const s = settingsOf(u);
+    return { phases: phasesOf(u), seals: sealsOf(u), phasesVersion: s?.version ?? 0, phasesCustom: Boolean(s) };
+  };
 
   function find(u, id) {
     const row = d.UUID.test(id) ? table('csClients').find((c) => c.id === id && c.ownerId === u.id && !c.dismissedAt) : null;
@@ -146,10 +156,9 @@ export function createCustomerSuccessDemo(d) {
     const u = d.requireStudent();
     sync(u);
     const sales = latestSales(u);
-    const s = settingsOf(u);
     return { status: 200, body: {
       clients: table('csClients').filter((c) => c.ownerId === u.id && !c.dismissedAt).map((c) => dto(u, c, sales)),
-      phases: phasesOf(u), phasesVersion: s?.version ?? 0, phasesCustom: Boolean(s), today: today(),
+      ...methodBody(u), today: today(),
     } };
   }
 
@@ -190,19 +199,23 @@ export function createCustomerSuccessDemo(d) {
     if (b.startsOn !== undefined) next.startsOn = readDate(b.startsOn, 'startsOn', issues);
     if (b.durationWeeks !== undefined) next.durationWeeks = readInt(b.durationWeeks, 'durationWeeks', 4, 104, 'Use de 4 a 104 semanas.', issues);
     if (b.productId !== undefined) next.productId = readProduct(u, b.productId, issues);
-    if (b.phase !== undefined) next.phase = readInt(b.phase, 'phase', 0, 3, 'Fase inválida.', issues);
+    if (b.phase !== undefined) next.phase = readInt(b.phase, 'phase', 0, PHASE_LIMITS.max - 1, 'Fase inválida.', issues);
     if (b.referrals !== undefined) next.referrals = readInt(b.referrals, 'referrals', 0, 999, 'Use 0 ou mais.', issues);
     if (b.renewal !== undefined) {
       if (!RENEWAL_IDS.includes(b.renewal)) issues.add('renewal', 'Situação da renovação inválida.');
       else next.renewal = b.renewal;
     }
-    if (b.seals !== undefined) {
-      if (!Array.isArray(b.seals) || b.seals.some((s) => !SEAL_IDS.includes(s))) issues.add('seals', 'Selo inválido.');
-      else next.seals = SEAL_IDS.filter((s) => b.seals.includes(s));
-    }
+    if (b.seals !== undefined && (!Array.isArray(b.seals) || b.seals.length > 20 || b.seals.some((s) => typeof s !== 'string'))) issues.add('seals', 'Selo inválido.');
     if (issues.list.length) throw Errors.validation(issues.list);
     const row = find(u, id);
     if (row.version !== version) throw Errors.conflict('version_conflict', CONFLICT);
+    // Fase e selos válidos dependem do método da aluna (mesma conferência do repositório do servidor).
+    const valid = sealIds(phasesOf(u), sealsOf(u));
+    if (next.phase !== undefined && next.phase >= phasesOf(u).length) throw fieldError('phase', 'Essa fase não existe mais no seu método. Recarregue a página.');
+    if (b.seals !== undefined) {
+      if (b.seals.some((s) => !valid.includes(s))) throw fieldError('seals', 'Um desses selos não existe mais no seu método. Recarregue a página.');
+      next.seals = valid.filter((s) => b.seals.includes(s));
+    }
     Object.assign(row, next, { version: row.version + 1 });
     return { status: 200, body: dto(u, row) };
   }
@@ -243,11 +256,11 @@ export function createCustomerSuccessDemo(d) {
     const row = find(u, id);
     table('csCheckpoints').push({ id: d.newId(), ownerId: u.id, clientId: row.id, onDate, score, done, stuck: stuck ?? null, nextStep: nextStep ?? null, createdAt: d.stamp() });
     let consistencyAwarded = false;
-    if (!row.seals.includes('consistency')) {
+    if (sealsOf(u).some((s) => s.id === CONSISTENCY_SEAL) && !row.seals.includes(CONSISTENCY_SEAL)) {
       const from = addDays(t, -CONSISTENCY.days);
       const n = table('csCheckpoints').filter((cp) => cp.clientId === row.id && cp.onDate > from && cp.onDate <= t).length;
       if (n >= CONSISTENCY.count) {
-        row.seals = SEAL_IDS.filter((s) => s === 'consistency' || row.seals.includes(s));
+        row.seals = sealIds(phasesOf(u), sealsOf(u)).filter((s) => s === CONSISTENCY_SEAL || row.seals.includes(s));
         consistencyAwarded = true;
       }
     }
@@ -255,21 +268,29 @@ export function createCustomerSuccessDemo(d) {
     return { status: 201, body: { client: dto(u, row), consistencyAwarded } };
   }
 
-  function putPhases(body) {
+  /** O método: de 2 a 8 fases e os selos especiais. As fichas se ajustam como no servidor (fase e selos que saíram). */
+  function putSettings(body) {
     const u = d.requireStudent();
     const b = d.requireBody(body);
     const issues = d.createIssues();
-    d.onlyKeys(b, ['phases', 'version'], issues);
+    d.onlyKeys(b, ['phases', 'seals', 'version'], issues);
     if (!Number.isInteger(b.version) || b.version < 0) issues.add('version', 'Informe a versão do registro.');
     if (issues.list.length) throw Errors.validation(issues.list);
-    const normalized = normalizePhases(b.phases);
-    if (!normalized.ok) throw fieldError(normalized.field, normalized.message);
+    const phases = normalizePhases(b.phases);
+    if (!phases.ok) throw fieldError(phases.field, phases.message);
+    const seals = normalizeSeals(b.seals);
+    if (!seals.ok) throw fieldError(seals.field, seals.message);
     const current = settingsOf(u);
-    if ((current?.version ?? 0) !== b.version) throw Errors.conflict('version_conflict', 'As fases mudaram em outra tela. Recarregue para ver a versão atual.');
-    if (current) Object.assign(current, { phases: normalized.phases, version: current.version + 1 });
-    else table('csSettings').push({ ownerId: u.id, phases: normalized.phases, version: 1 });
-    const s = settingsOf(u);
-    return { status: 200, body: { phases: s.phases, phasesVersion: s.version, phasesCustom: true } };
+    if ((current?.version ?? 0) !== b.version) throw Errors.conflict('version_conflict', 'O método mudou em outra tela. Recarregue para ver a versão atual.');
+    if (current) Object.assign(current, { phases: phases.phases, seals: seals.seals, version: current.version + 1 });
+    else table('csSettings').push({ ownerId: u.id, phases: phases.phases, seals: seals.seals, version: 1 });
+    const valid = sealIds(phases.phases, seals.seals);
+    const last = phases.phases.length - 1;
+    for (const c of table('csClients')) {
+      if (c.ownerId !== u.id || (c.phase <= last && c.seals.every((s) => valid.includes(s)))) continue;
+      Object.assign(c, { phase: Math.min(c.phase, last), seals: c.seals.filter((s) => valid.includes(s)), version: c.version + 1 });
+    }
+    return { status: 200, body: methodBody(u) };
   }
 
   const SEG = '([^/]+)';
@@ -281,7 +302,8 @@ export function createCustomerSuccessDemo(d) {
       ['PATCH', new RegExp(`^customer-success/clients/${SEG}$`), (m, _q, body) => patch(m[1], body)],
       ['POST', new RegExp(`^customer-success/clients/${SEG}/dismiss$`), (m, _q, body) => dismiss(m[1], body)],
       ['POST', new RegExp(`^customer-success/clients/${SEG}/checkpoints$`), (m, _q, body) => addCheckpoint(m[1], body)],
-      ['PUT', /^customer-success\/phases$/, (_m, _q, body) => putPhases(body)],
+      ['GET', /^customer-success\/settings$/, () => ({ status: 200, body: methodBody(d.requireStudent()) })],
+      ['PUT', /^customer-success\/settings$/, (_m, _q, body) => putSettings(body)],
     ],
   };
 }

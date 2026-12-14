@@ -8,6 +8,7 @@ const CATEGORIES = {
     { id: 'account', label: 'Conta', href: '#/perfil', icon: 'contatos' },
     { id: 'notifications', label: 'Notificações', href: '#/perfil#notificacoes', icon: 'bell' },
     { id: 'crm', label: 'CRM', href: '#/configuracoes', icon: 'pipeline' },
+    { id: 'customer-success', label: 'Sucesso do Cliente', href: '#/configuracoes/sucesso-do-cliente', icon: 'heart' },
     { id: 'security', label: 'Segurança', href: '#/perfil#seguranca', icon: 'lock' },
   ],
   admin: [

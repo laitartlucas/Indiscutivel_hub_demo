@@ -11,7 +11,7 @@ import { button, emptyState, searchField, selectField } from '../ui/components.j
 import { createListLoader } from '../ui/list-view.js';
 import { dataTable } from '../ui/table.js';
 import { daysBetween, endDate, endText, health, lastContact, sealName, weekOf } from '../../shared/customer-success.js';
-import { CS_BASE, CS_EYEBROW, clientHref, healthBadge, loadProducts, openClientDialog, openPhasesDialog, phaseDots, renewalCell, sealMark } from './customer-success-ui.js';
+import { CS_BASE, CS_EYEBROW, CS_SETTINGS_PATH, clientHref, healthBadge, loadProducts, openClientDialog, phaseDots, renewalCell, sealMark } from './customer-success-ui.js';
 
 const HEALTH_FILTER = [
   { value: '', label: 'Todas' },
@@ -30,7 +30,7 @@ function productFilterOptions(clients) {
 }
 const matchesProduct = (c, product) => !product || (product === NO_PRODUCT ? !c.productId : c.productId === product);
 
-function columns(phases, today) {
+function columns(phases, seals, today) {
   return [
     {
       key: 'name',
@@ -39,7 +39,7 @@ function columns(phases, today) {
     },
     { key: 'product', label: 'Produto', render: (c) => (c.productName ? c.productName : html`<span class="muted">sem produto</span>`) },
     { key: 'health', label: 'Saúde', nowrap: true, render: (c) => healthBadge(c, phases, today) },
-    { key: 'phase', label: 'Fase', render: (c) => html`<span class="cs-phase-cell">${phaseDots(c)}<span class="muted">${phases[c.phase].name}</span></span>` },
+    { key: 'phase', label: 'Fase', render: (c) => html`<span class="cs-phase-cell">${phaseDots(c, phases)}<span class="muted">${phases[c.phase].name}</span></span>` },
     { key: 'week', label: 'Semana', align: 'end', nowrap: true, render: (c) => `${weekOf(c, today)}/${c.durationWeeks}` },
     {
       key: 'last',
@@ -58,7 +58,7 @@ function columns(phases, today) {
       optional: true,
       render: (c) =>
         c.seals.length
-          ? html`<span class="cs-seals" role="img" aria-label="${`Selos: ${c.seals.map((s) => sealName(s, phases)).join(', ')}`}">${c.seals.map((s) => sealMark(s))}</span>`
+          ? html`<span class="cs-seals" role="img" aria-label="${`Selos: ${c.seals.map((s) => sealName(s, phases, seals)).join(', ')}`}">${c.seals.map((s) => sealMark(s))}</span>`
           : html`<span class="muted">nenhum ainda</span>`,
     },
     { key: 'referrals', label: 'Indicações', align: 'end', nowrap: true, optional: true, render: (c) => String(c.referrals) },
@@ -78,7 +78,7 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     heading: 'Minhas clientes',
     eyebrow: CS_EYEBROW,
     subtitle: 'A ficha de cada cliente depois da venda: fase, checkpoints, nota, selos, indicações e renovação. A saúde é calculada sozinha. Abra uma cliente para registrar o checkpoint, entregar selos e ver a próxima ação.',
-    actions: html`${button({ label: 'Fases do método', variant: 'ghost', id: 'cs-phases', iconStart: icon('map') })}${button({ label: 'Nova cliente', id: 'cs-new', iconStart: icon('plus') })}`,
+    actions: html`${button({ label: 'Fases e selos', variant: 'ghost', id: 'cs-phases', iconStart: icon('map') })}${button({ label: 'Nova cliente', id: 'cs-new', iconStart: icon('plus') })}`,
     content: html`<div class="toolbar">
         <div class="toolbar-search">${searchField({ id: 'cs-search', label: 'Buscar cliente', placeholder: 'Buscar por nome, nicho ou produto…' })}</div>
         <div class="toolbar-actions"><div id="cs-product-slot" class="cs-product-slot"></div>${selectField({ id: 'cs-level', label: 'Saúde', value: '', options: HEALTH_FILTER })}</div>
@@ -107,7 +107,7 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
 
   function paint() {
     if (!data) return;
-    const { clients, phases, today } = data;
+    const { clients, phases, seals, today } = data;
     paintProductFilter(clients);
     if (clients.length === 0) {
       mount(
@@ -138,7 +138,7 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     }
     mount(
       region,
-      html`${dataTable({ caption: 'Clientes, da que mais precisa de atenção para a mais encantada', columns: columns(phases, today), rows })}<p class="pager-count muted" role="status">${rows.length === clients.length ? (clients.length === 1 ? '1 cliente' : `${clients.length} clientes`) : `${rows.length} de ${clients.length} clientes`}</p>`,
+      html`${dataTable({ caption: 'Clientes, da que mais precisa de atenção para a mais encantada', columns: columns(phases, seals, today), rows })}<p class="pager-count muted" role="status">${rows.length === clients.length ? (clients.length === 1 ? '1 cliente' : `${clients.length} clientes`) : `${rows.length} de ${clients.length} clientes`}</p>`,
     );
   }
 
@@ -160,11 +160,6 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     if (loader.disposed) return;
     if (outcome.saved && outcome.result?.id) return void navigate(`/sucesso-do-cliente/${encodeURIComponent(outcome.result.id)}`);
     await loader.settle(outcome, 'Cliente cadastrada.');
-  }
-
-  async function editPhases() {
-    if (!data) return;
-    await loader.settle(await openPhasesDialog({ api, phases: data.phases, version: data.phasesVersion }), 'Fases salvas.');
   }
 
   function clearFilters() {
@@ -193,7 +188,8 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     paint();
   });
   root.querySelector('#cs-new').addEventListener('click', () => create());
-  root.querySelector('#cs-phases').addEventListener('click', () => editPhases());
+  // Fases e selos do método moram nas Configurações.
+  root.querySelector('#cs-phases').addEventListener('click', () => navigate(CS_SETTINGS_PATH));
   region.addEventListener('click', (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;

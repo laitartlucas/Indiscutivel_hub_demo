@@ -1,15 +1,18 @@
 // Sucesso do Cliente (Fase 5): pedaços comuns da lista e da ficha (selo de saúde, bolinhas da fase, diálogos de
-// cadastro, checkpoint e fases). As regras ficam em web/shared/customer-success.js.
+// cadastro e checkpoint). As regras ficam em web/shared/customer-success.js; o método (fases e selos) se edita nas
+// Configurações (views/settings-customer-success.js).
 import { listOf } from '../lib/commercial.js';
 import { attrs, html } from '../lib/html.js';
 import { formatDateOnly } from '../lib/format.js';
 import { badge, field, selectField } from '../ui/components.js';
 import { openTrackedFormDialog } from '../ui/form-dialog.js';
-import { PHASE_LIMITS, PHASE_SEAL_IDS, RENEWAL_OPTIONS, health } from '../../shared/customer-success.js';
+import { RENEWAL_OPTIONS, health, phaseIndexOf } from '../../shared/customer-success.js';
 
 export const CS_BASE = '/api/v1/customer-success';
 export const CS_EYEBROW = 'Sucesso do Cliente';
 export const clientHref = (id) => `#/sucesso-do-cliente/${encodeURIComponent(id)}`;
+/** Onde a aluna edita fases e selos. */
+export const CS_SETTINGS_PATH = '/configuracoes/sucesso-do-cliente';
 
 const HEALTH_TONE = { ok: 'good', warn: 'warn', risk: 'bad' };
 /** "Encantada · 85" com a cor da faixa; o motivo vai no title. */
@@ -18,10 +21,10 @@ export function healthBadge(client, phases, today) {
   return html`<span${attrs({ class: 'cs-health', title: h.why.length ? h.why.join(', ') : 'tudo em dia' })}>${badge(`${h.label} · ${h.score}`, HEALTH_TONE[h.level])}</span>`;
 }
 
-/** As 4 bolinhas da fase (feita, atual, por vir). */
-export function phaseDots(client) {
-  return html`<span class="cs-dots" role="img" aria-label="${`Fase ${client.phase + 1} de 4`}">${[0, 1, 2, 3].map(
-    (i) => html`<i class="${i < client.phase ? 'is-done' : i === client.phase ? 'is-current' : ''}"></i>`,
+/** Uma bolinha por fase do método (feita, atual, por vir). */
+export function phaseDots(client, phases) {
+  return html`<span class="cs-dots" role="img" aria-label="${`Fase ${client.phase + 1} de ${phases.length}`}">${phases.map(
+    (_, i) => html`<i class="${i < client.phase ? 'is-done' : i === client.phase ? 'is-current' : ''}"></i>`,
   )}</span>`;
 }
 
@@ -35,7 +38,7 @@ export function renewalCell(client, endText) {
 
 /** Selo (das fases: com o número; especial: estrela). */
 export function sealMark(id) {
-  const i = PHASE_SEAL_IDS.indexOf(id);
+  const i = phaseIndexOf(id);
   return html`<span class="${`cs-seal-mark${i >= 0 ? ' is-phase' : ' is-special'}`}" aria-hidden="true">${i >= 0 ? String(i + 1) : '★'}</span>`;
 }
 
@@ -135,59 +138,6 @@ export async function openCheckpointDialog({ api, client, today }) {
         stuck: values.stuck.trim() || null,
         nextStep: values.nextStep.trim() || null,
       });
-    },
-  });
-  return { ...outcome, result };
-}
-
-/** As 4 fases do método (nome, semanas, desafio e selo). */
-export async function openPhasesDialog({ api, phases, version }) {
-  let result = null;
-  const block = (p, i) => html`<fieldset class="cs-phase-fields">
-      <legend>${`Fase ${i + 1}`}</legend>
-      <div class="form-grid form-grid-2">
-        ${field({ id: `ph-${i}-name`, label: 'Nome da fase', name: `name${i}`, maxlength: PHASE_LIMITS.name, required: true, value: p.name })}
-        ${field({ id: `ph-${i}-weeks`, label: 'Semanas', name: `weeks${i}`, type: 'number', inputmode: 'numeric', required: true, value: String(p.weeks), extra: { min: '1', max: String(PHASE_LIMITS.weeksMax) } })}
-        ${field({ id: `ph-${i}-challenge`, label: 'Desafio', name: `challenge${i}`, maxlength: PHASE_LIMITS.challenge, required: true, value: p.challenge })}
-        ${field({ id: `ph-${i}-days`, label: 'Dias do desafio', name: `challengeDays${i}`, type: 'number', inputmode: 'numeric', required: true, value: String(p.challengeDays), extra: { min: '1', max: String(PHASE_LIMITS.challengeDaysMax) } })}
-      </div>
-      ${field({ id: `ph-${i}-rule`, label: 'Regra do desafio', name: `challengeRule${i}`, maxlength: PHASE_LIMITS.challengeRule, required: true, value: p.challengeRule })}
-      <div class="form-grid form-grid-2">
-        ${field({ id: `ph-${i}-seal`, label: 'Selo', name: `seal${i}`, maxlength: PHASE_LIMITS.seal, required: true, value: p.seal })}
-        ${field({ id: `ph-${i}-criteria`, label: 'Critério do selo', name: `criteria${i}`, maxlength: PHASE_LIMITS.criteria, required: true, value: p.criteria })}
-      </div>
-    </fieldset>`;
-  const required = (label) => (v) => (!v.trim() ? `Informe ${label}.` : null);
-  const validators = {};
-  for (let i = 0; i < 4; i++) {
-    Object.assign(validators, {
-      [`name${i}`]: required('o nome da fase'),
-      [`weeks${i}`]: intError(1, PHASE_LIMITS.weeksMax, `Use de 1 a ${PHASE_LIMITS.weeksMax} semanas.`),
-      [`challenge${i}`]: required('o desafio'),
-      [`challengeDays${i}`]: intError(1, PHASE_LIMITS.challengeDaysMax, `Use de 1 a ${PHASE_LIMITS.challengeDaysMax} dias.`),
-      [`challengeRule${i}`]: required('a regra do desafio'),
-      [`seal${i}`]: required('o nome do selo'),
-      [`criteria${i}`]: required('o critério do selo'),
-    });
-  }
-  const outcome = await openTrackedFormDialog({
-    title: 'As 4 fases do seu método',
-    description: 'Cada cliente passa pelas 4 fases. O tempo de cada uma é proporcional às semanas, dentro da duração de cada cliente.',
-    submitLabel: 'Salvar fases',
-    className: 'dialog-drawer cs-dialog',
-    body: html`${phases.map(block)}`,
-    validators,
-    onSubmit: async (values) => {
-      const next = [0, 1, 2, 3].map((i) => ({
-        name: values[`name${i}`],
-        weeks: Number(values[`weeks${i}`]),
-        challenge: values[`challenge${i}`],
-        challengeDays: Number(values[`challengeDays${i}`]),
-        challengeRule: values[`challengeRule${i}`],
-        seal: values[`seal${i}`],
-        criteria: values[`criteria${i}`],
-      }));
-      result = await api.put(`${CS_BASE}/phases`, { phases: next, version });
     },
   });
   return { ...outcome, result };

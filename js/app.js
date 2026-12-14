@@ -162,6 +162,7 @@ const VIEWS = {
   marketingSpend: { render: lazyView('./views/marketing-spend.js', 'renderMarketingSpend', () => import('./views/marketing-spend.js')), title: 'Investimentos' },
   instagram: { render: lazyView('./views/instagram.js', 'renderInstagram', () => import('./views/instagram.js')), title: 'Instagram' },
   settings: { render: lazyView('./views/settings.js', 'renderSettings', () => import('./views/settings.js')), title: 'Configurações' },
+  settingsCustomerSuccess: { render: lazyView('./views/settings-customer-success.js', 'renderSettingsCustomerSuccess', () => import('./views/settings-customer-success.js')), title: 'Configurações' },
   settingsMentora: { render: lazyView('./views/settings-mentora.js', 'renderSettingsMentora', () => import('./views/settings-mentora.js')), title: 'Configurações' },
   accountPassword: { render: lazyView('./views/account-password.js', 'renderAccountPassword', () => import('./views/account-password.js')), title: 'Alterar senha' },
   tasks: { render: lazyView('./views/tasks.js', 'renderTasks', () => import('./views/tasks.js')), title: 'Tarefas' },
