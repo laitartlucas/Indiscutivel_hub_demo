@@ -20,6 +20,7 @@ import {
   PLAN_MAX,
   riskCompare,
   STATE_LABELS,
+  closedPcts,
   stateOf,
   trendOf,
   weekError,
@@ -121,8 +122,9 @@ export function createFollowupDemo(d) {
       const seen = lastSeen({ lastLoginAt: u.lastLoginAt ? new Date(u.lastLoginAt) : null, lastActivityAt: last ? new Date(last) : null });
       const idleDays = seen ? daysBetween(seen, now) : null;
       const atRisk = idleDays !== null && idleDays >= INACTIVE_DAYS;
-      const state = stateOf({ pcts, atRisk });
-      const { trend, delta } = trendOf(pcts);
+      const closed = closedPcts(cells);
+      const state = stateOf({ pcts, closedPcts: closed, atRisk });
+      const { trend, delta } = trendOf(closed);
       const plan = plans().find((p) => p.studentId === u.id && p.mentoraId === mentora().id);
       const checkin = checkins().find((c) => c.studentId === u.id && c.mentoraId === mentora().id && c.weekStart === week);
       return {
@@ -131,7 +133,7 @@ export function createFollowupDemo(d) {
         avatarUrl: dto.avatarUrl,
         className: dto.className,
         weeks: cells,
-        avgPct: meanPct(pcts),
+        avgPct: meanPct(closed),
         trend,
         trendDelta: delta,
         state,

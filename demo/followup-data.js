@@ -35,10 +35,13 @@ export function trendOf(pcts) {
   return { trend: delta >= TREND_DELTA ? 'up' : delta <= -TREND_DELTA ? 'down' : 'flat', delta };
 }
 
-export function stateOf({ pcts, atRisk }) {
+/** Só as semanas completas entram nas médias; a em andamento aparece no mapa, mas não pesa (igual ao servidor). */
+export const closedPcts = (cells) => cells.filter((c) => c.elapsedDays >= 7).map((c) => c.pct);
+
+export function stateOf({ pcts, closedPcts: closed = null, atRisk }) {
   if (pcts.every((p) => p === 0)) return 'no_activity';
   if (atRisk) return 'at_risk';
-  if (meanPct(pcts) >= VERY_ENGAGED_PCT) return 'very_engaged';
+  if (meanPct(closed ?? pcts) >= VERY_ENGAGED_PCT) return 'very_engaged';
   return 'steady';
 }
 
