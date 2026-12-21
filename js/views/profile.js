@@ -8,7 +8,9 @@ import { recoveryCountLabel } from '../lib/two-factor.js';
 import { roleLabel } from '../lib/students.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
-import { alert, avatarContent, button, field, selectField, skeleton } from '../ui/components.js';
+import { alert, avatarContent, button, enhancePasswordToggles, field, passwordField, selectField, skeleton } from '../ui/components.js';
+import { openFormDialog } from '../ui/form-dialog.js';
+import { deletionDateLabel } from '../lib/students.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openTwoFactorDisable, openTwoFactorRegenerate, openTwoFactorSetup } from '../ui/two-factor-dialog.js';
 import { attachForm } from '../ui/form.js';
@@ -107,6 +109,13 @@ function securityCard(profile, sessions, now, twoFactor) {
     <div id="pf-2fa" class="pf-2fa">${twoFactorBlock(twoFactor, profile.role)}</div>
     <h3 class="pf-subhead">Sessões ativas</h3>
     <div id="pf-sessions">${sessionsBlock(sessions, now)}</div>
+    ${profile.role === 'user'
+      ? html`<h3 class="pf-subhead">Excluir conta</h3>
+    <div class="pf-row">
+      <div class="pf-row-text"><span class="pf-row-title">Excluir minha conta</span><span class="pf-row-sub">Apaga a sua conta e todos os seus dados do Hub, 7 dias depois do pedido.</span></div>
+      ${button({ label: 'Excluir minha conta', variant: 'ghost', small: true, id: 'pf-delete-account' })}
+    </div>`
+      : ''}
   </section>`;
 }
 
@@ -349,6 +358,33 @@ export function renderProfile({ root, session, api, navigate }) {
     else region.querySelector('#pf-2fa-regen')?.focus();
   }
 
+  // ---------- exclusão da conta (só a aluna): confirma com a senha; a sessão acaba na hora e a exclusão roda em 7 dias ----------
+  async function requestDeletion() {
+    let result = null;
+    const confirmed = await openFormDialog({
+      title: 'Excluir minha conta',
+      description:
+        'A sua conta e todos os seus dados no Hub (clientes, vendas, tarefas, jornada, check-ins e faturamento) serão apagados. ' +
+        'O acesso é encerrado agora e a exclusão definitiva acontece em 7 dias. Se mudar de ideia nesse prazo, fale com a sua mentora.',
+      submitLabel: 'Excluir minha conta',
+      busyLabel: 'Enviando pedido…',
+      body: html`${passwordField({ id: 'pf-del-password', label: 'Confirme com a sua senha', name: 'password', autocomplete: 'current-password', required: true, maxlength: 128 })}`,
+      validators: { password: (v) => (v ? null : 'Informe a sua senha.') },
+      onMount: (dialog) => enhancePasswordToggles(dialog),
+      onSubmit: async (values) => {
+        result = await api.post('/api/v1/account/deletion', { password: values.password });
+      },
+    });
+    if (!confirmed || !result) {
+      if (!disposed) region.querySelector('#pf-delete-account')?.focus();
+      return;
+    }
+    const due = deletionDateLabel(result.dueAt);
+    await session.logout();
+    toast(`Pedido de exclusão recebido. Sua conta foi encerrada e os dados serão apagados em ${due}.`, { tone: 'success', timeout: 10000 });
+    navigate('/entrar');
+  }
+
   // ---------- preferências e notificações (gravam na hora; voltam ao valor anterior se falhar) ----------
   async function savePrefs(patch, revert) {
     try {
@@ -501,6 +537,7 @@ export function renderProfile({ root, session, api, navigate }) {
     else if (event.target.closest('[data-action="tf-retry"]')) loadTwoFactor();
     else if (event.target.closest('#pf-2fa-switch')) toggleTwoFactor();
     else if (event.target.closest('#pf-2fa-regen')) regenerateCodes();
+    else if (event.target.closest('#pf-delete-account')) requestDeletion();
     else if (event.target.closest('#pf-photo-btn')) region.querySelector('#pf-photo-input').click();
     else if (event.target.closest('#pf-photo-remove')) removePhoto();
     else if (event.target.closest('#pf-revoke-others')) revokeOthers();

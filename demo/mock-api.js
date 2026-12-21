@@ -512,7 +512,84 @@ export function createDemoApi(options = {}) {
       status: statusOf(u),
       lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
+      deletion: u.deletion ?? null,
+      retention: retentionOf(u),
     };
+  }
+
+  // ---- Prazo de guarda (como no servidor: 12 meses depois do encerramento, suspensão pela mentora). Na demonstração nada é
+  // apagado no fim do prazo; alunas de exemplo já inativas contam o prazo a partir do cadastro.
+  const RETENTION_MONTHS = 12;
+  function retentionOf(u) {
+    if (u.active || u.deletion) return null;
+    const ended = new Date(u.endedAt ?? u.createdAt);
+    const due = new Date(ended.getTime());
+    due.setUTCMonth(due.getUTCMonth() + RETENTION_MONTHS);
+    return { endedAt: ended.toISOString(), dueAt: due.toISOString(), hold: u.retentionHold ? { kind: u.retentionHold.kind, reason: u.retentionHold.reason, at: u.retentionHold.at } : null };
+  }
+  function setRetentionHold(id, body) {
+    const actor = requireAuth('admin');
+    const b = requireBody(body);
+    const issues = createIssues();
+    onlyKeys(b, ['kind', 'reason'], issues);
+    if (!['exportacao', 'guarda'].includes(b.kind)) issues.add('kind', 'Motivo inválido.');
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    if (!reason) issues.add('reason', 'Informe o motivo.');
+    else if (reason.length > 300) issues.add('reason', 'Use no máximo 300 caracteres.');
+    issues.throwIfAny();
+    const s = findStudent(id);
+    if (s.active || s.deletion) throw Errors.conflict('student_not_ended', 'A suspensão da exclusão automática só vale para aluna encerrada (inativa).');
+    s.retentionHold = { kind: b.kind, reason, at: clock().toISOString(), by: actor.id };
+    return { status: 204, body: null };
+  }
+  function clearRetentionHold(id) {
+    requireAuth('admin');
+    const s = findStudent(id);
+    if (!s.retentionHold) throw Errors.conflict('retention_hold_missing', 'Esta aluna não tem suspensão da exclusão automática.');
+    delete s.retentionHold;
+    return { status: 204, body: null };
+  }
+
+  // ---- Exclusão de conta pedida pelo Hub (como no servidor: conta desativada na hora, exclusão em 7 dias, a mentora cancela).
+  // Na demonstração os dados não são apagados no fim do prazo (são de exemplo): a aluna fica marcada até alguém cancelar.
+  const DELETION_GRACE_MS = 7 * 24 * 60 * 60_000;
+  function markForDeletion(u, by) {
+    const at = clock();
+    u.deletion = { dueAt: new Date(at.getTime() + DELETION_GRACE_MS).toISOString(), requestedAt: at.toISOString(), requestedBy: by };
+    u.deletionPrevActive = u.active;
+    u.active = false;
+    cancelPending(u.id);
+    return { ...u.deletion };
+  }
+  function requestOwnDeletion(body) {
+    const u = requireAuth('user');
+    const b = requireBody(body);
+    const issues = createIssues();
+    onlyKeys(b, ['password'], issues);
+    if (typeof b.password !== 'string' || b.password === '') issues.add('password', 'Informe a sua senha.');
+    issues.throwIfAny();
+    if (u.password !== b.password) throw Errors.validation([{ field: 'password', message: 'Senha incorreta.' }]);
+    if (u.deletion) throw Errors.conflict('deletion_already_requested', 'A exclusão desta conta já foi pedida.');
+    const info = markForDeletion(u, 'self');
+    saveSession(null);
+    return { status: 200, body: info };
+  }
+  function scheduleDeletion(id, body) {
+    requireAuth('admin');
+    const b = requireBody(body ?? {});
+    if (Object.keys(b).length) throw Errors.validation([{ field: '', message: `Campo não permitido: ${Object.keys(b)[0]}.` }]);
+    const s = findStudent(id);
+    if (s.deletion) throw Errors.conflict('deletion_already_requested', 'A exclusão desta conta já foi pedida.');
+    return { status: 200, body: markForDeletion(s, 'mentora') };
+  }
+  function cancelDeletion(id) {
+    requireAuth('admin');
+    const s = findStudent(id);
+    if (!s.deletion) throw Errors.conflict('deletion_not_requested', 'Esta conta não tem exclusão pedida.');
+    s.active = s.deletionPrevActive ?? true;
+    delete s.deletion;
+    delete s.deletionPrevActive;
+    return { status: 204, body: null };
   }
 
   function requireAuth(role) {
@@ -1763,11 +1840,14 @@ export function createDemoApi(options = {}) {
     const rules = {
       block: { ok: s.active && !s.manuallyBlocked, apply: () => (s.manuallyBlocked = true), revoke: true },
       unblock: { ok: s.manuallyBlocked, apply: () => (s.manuallyBlocked = false), revoke: false },
-      deactivate: { ok: s.active, apply: () => (s.active = false), revoke: true },
-      reactivate: { ok: !s.active, apply: () => (s.active = true), revoke: false },
+      deactivate: { ok: s.active, apply: () => { s.active = false; s.endedAt = clock().toISOString(); }, revoke: true },
+      reactivate: { ok: !s.active, apply: () => { s.active = true; delete s.endedAt; delete s.retentionHold; }, revoke: false },
     };
     const rule = rules[b.action];
     if (!rule.ok) throw Errors.conflict('invalid_transition', 'Esta ação não vale para o estado atual da aluna.');
+    if (b.action === 'reactivate' && s.deletion) {
+      throw Errors.conflict('deletion_pending', 'A exclusão desta aluna foi pedida. Cancele a exclusão para reativar a conta.');
+    }
     rule.apply();
     if (rule.revoke) {
       cancelPending(s.id);
@@ -2688,6 +2768,11 @@ export function createDemoApi(options = {}) {
     ['GET', new RegExp(`^students/${SEG}$`), (m) => getStudent(m[1])],
     ['PATCH', new RegExp(`^students/${SEG}$`), (m, _q, body) => patchStudent(m[1], body)],
     ['POST', new RegExp(`^students/${SEG}/status$`), (m, _q, body) => transitionStudent(m[1], body)],
+    ['POST', new RegExp(`^students/${SEG}/deletion$`), (m, _q, body) => scheduleDeletion(m[1], body)],
+    ['DELETE', new RegExp(`^students/${SEG}/deletion$`), (m) => cancelDeletion(m[1])],
+    ['PUT', new RegExp(`^students/${SEG}/retention-hold$`), (m, _q, body) => setRetentionHold(m[1], body)],
+    ['DELETE', new RegExp(`^students/${SEG}/retention-hold$`), (m) => clearRetentionHold(m[1])],
+    ['POST', /^account\/deletion$/, (_m, _q, body) => requestOwnDeletion(body)],
     ['POST', new RegExp(`^students/${SEG}/invites$`), (m, _q, body) => resendInvite(m[1], body)],
     ['POST', new RegExp(`^students/${SEG}/invites/cancel$`), (m, _q, body) => cancelInvite(m[1], body)],
 
@@ -2696,7 +2781,7 @@ export function createDemoApi(options = {}) {
   ];
 
   /** Processa uma requisição já decomposta e devolve `{status, body?}` (nunca lança). */
-  const LEGAL_OPEN = new Set(['GET auth/me', 'POST auth/logout', 'POST auth/password', 'POST auth/legal-acceptance']);
+  const LEGAL_OPEN = new Set(['GET auth/me', 'POST auth/logout', 'POST auth/password', 'POST auth/legal-acceptance', 'POST account/deletion']);
 
   function handle(method, path, body) {
     const url = new URL(path, 'http://demo.local');

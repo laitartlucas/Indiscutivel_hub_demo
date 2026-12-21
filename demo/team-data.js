@@ -153,6 +153,11 @@ export function policyFor(method, path) {
   if (/^team(\/|$)/.test(path)) return { kind: 'owner' };
   // Redefinir a verificação em duas etapas de uma aluna: só a mentora proprietária (a equipe nunca).
   if (method === 'POST' && re(`students/${SEG}/two-factor/reset`).test(path)) return { kind: 'owner' };
+  // Agendar ou cancelar a exclusão de uma aluna: só a mentora proprietária.
+  if ((method === 'POST' || method === 'DELETE') && re(`students/${SEG}/deletion`).test(path)) return { kind: 'owner' };
+  if ((method === 'PUT' || method === 'DELETE') && re(`students/${SEG}/retention-hold`).test(path)) return { kind: 'owner' };
+  // Pedido de exclusão da própria conta: só a aluna.
+  if (method === 'POST' && path === 'account/deletion') return { kind: 'student' };
   const found = MENTORIA_POLICY.find(([m, pattern]) => m === method && pattern.test(path));
   if (found) return { kind: 'permission', key: found[2] };
   if (SELF_PATHS.some((p) => p.test(path))) return { kind: 'self' };

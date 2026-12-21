@@ -2,10 +2,10 @@ import { ApiError, describeError } from '../lib/api.js';
 import { focusHeading, mount } from '../lib/dom.js';
 import { dateFormatter, dateTimeFormatter, formatDateOnly } from '../lib/format.js';
 import { html } from '../lib/html.js';
-import { STATUS_LABELS, availableActions, canResend, resendLabel, resendSuccessMessage, statusTone } from '../lib/students.js';
+import { RETENTION_HOLD_LABELS, STATUS_LABELS, availableActions, canResend, deletionDateLabel, deletionNotice, resendLabel, resendSuccessMessage, retentionNotice, statusTone } from '../lib/students.js';
 import { buildQuery, hashParam } from '../lib/query.js';
 import { renderShell } from '../shell.js';
-import { alert, avatarContent, badge, button, emptyState, skeleton } from '../ui/components.js';
+import { alert, avatarContent, badge, button, emptyState, field, selectField, skeleton } from '../ui/components.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openTrackedFormDialog } from '../ui/form-dialog.js';
 import { openPlanDialog } from './followup-dialogs.js';
@@ -115,7 +115,13 @@ function headerActions(student, invites, user, twoFactorEnabled) {
     ['deactivate', 'Desativar conta', 'ghost', manage && valid.has('deactivate')],
     ['reactivate', 'Reativar conta', 'ghost', manage && valid.has('reactivate')],
     // Só a mentora proprietária (a equipe nunca) e só se a aluna usa a verificação em duas etapas.
-    ['reset-2fa', 'Redefinir verificação em duas etapas', 'ghost', user?.role === 'admin' && twoFactorEnabled === true],
+    ['reset-2fa', 'Redefinir verificação em duas etapas', 'ghost', user?.role === 'admin' && twoFactorEnabled === true && !student.deletion],
+    // Exclusão da conta: só a mentora proprietária (a equipe nunca). Com pedido aberto, só o cancelamento.
+    ['cancel-deletion', 'Cancelar exclusão', 'primary', user?.role === 'admin' && !!student.deletion],
+    ['delete', 'Excluir aluna', 'ghost', user?.role === 'admin' && !student.deletion],
+    // Prazo de guarda (aluna encerrada): suspender ou retirar a suspensão da exclusão automática. Só a mentora proprietária.
+    ['retention-hold', 'Suspender exclusão automática', 'ghost', user?.role === 'admin' && !!student.retention && !student.retention.hold],
+    ['retention-release', 'Retirar suspensão', 'ghost', user?.role === 'admin' && !!student.retention?.hold],
   ];
   return html`${items.filter((item) => item[3]).map(([action, label, variant]) => button({ label, variant, extra: { 'data-action': action } }))}`;
 }
@@ -152,10 +158,11 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
     eyebrow: html`Mentoria · <a class="back-link" href="#/alunas">← Minhas alunas</a>`,
     subtitle: html`<span id="profile-subtitle"></span>`,
     actions: html`<span class="profile-actions" id="profile-actions"></span>`,
-    content: html`<div id="profile-growth"></div><div class="growth jr-profile"><div id="profile-journey"></div><div id="profile-checkins"></div></div><div id="profile-revenue"></div><div id="profile-commercial"></div><div id="profile-finance"></div><div id="profile-marketing"></div><div id="profile-region" aria-live="off">${skeleton(4)}</div>`,
+    content: html`<div id="profile-deletion"></div><div id="profile-growth"></div><div class="growth jr-profile"><div id="profile-journey"></div><div id="profile-checkins"></div></div><div id="profile-revenue"></div><div id="profile-commercial"></div><div id="profile-finance"></div><div id="profile-marketing"></div><div id="profile-region" aria-live="off">${skeleton(4)}</div>`,
   });
 
   const region = root.querySelector('#profile-region');
+  const deletionHost = root.querySelector('#profile-deletion');
   const growthHost = root.querySelector('#profile-growth');
   const journeyHost = root.querySelector('#profile-journey');
   const checkinsHost = root.querySelector('#profile-checkins');
@@ -178,6 +185,18 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
     heading.textContent = data ? data.student.name : 'Aluna';
     mount(subtitleEl, data ? badge(STATUS_LABELS[data.student.status] ?? data.student.status, statusTone(data.student.status)) : html``);
     mount(actionsEl, data ? headerActions(data.student, data.invites, session.state.user, data.twoFactorEnabled) : html``);
+    // Exclusão pedida: aviso no alto da página, antes das seções (a recarga depois de cancelar o tira).
+    // Sem pedido, aluna encerrada: o prazo de guarda (exclusão automática) ou a suspensão dele.
+    const notice = data ? deletionNotice(data.student) : '';
+    const retention = data && !notice ? retentionNotice(data.student) : null;
+    mount(
+      deletionHost,
+      notice
+        ? html`<div class="profile-deletion" role="status">${alert({ tone: 'danger', title: 'Exclusão pedida', message: notice })}</div>`
+        : retention
+          ? html`<div class="profile-deletion" role="status">${alert(retention)}</div>`
+          : html``,
+    );
   }
 
   /** `silent`: recarga depois de uma ação, sem trocar a tela por um esqueleto (o foco e a rolagem ficam onde estão). */
@@ -364,6 +383,67 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
       await transition('deactivate', 'Conta desativada.');
     },
     reactivate: () => transition('reactivate', 'Conta reativada.'),
+    delete: async () => {
+      const name = profile.student.name;
+      const confirmed = await confirmDialog({
+        title: `Excluir a conta de ${name}?`,
+        message: `A conta e todos os dados de ${name} no Hub (CRM, jornada, check-ins, faturamento, anotações e sessões) serão apagados em 7 dias. ${name} perde o acesso agora. Até lá, você pode cancelar nesta página.`,
+        confirmLabel: 'Excluir aluna',
+        cancelLabel: 'Voltar',
+        tone: 'danger',
+      });
+      if (!confirmed || disposed) return false;
+      const result = await mutate(() => api.post(`${base}/deletion`, {}), 'Exclusão agendada.');
+      if (result && !disposed) toast(`A conta será apagada em ${deletionDateLabel(result.dueAt)}.`, { tone: 'info' });
+      await load({ silent: true });
+    },
+    'retention-hold': async () => {
+      const name = profile.student.name;
+      const { saved } = await openTrackedFormDialog({
+        title: `Suspender a exclusão automática de ${name}?`,
+        submitLabel: 'Suspender exclusão',
+        body: html`<p class="field-hint dialog-intro">Enquanto a suspensão valer, os dados de ${name} não são excluídos pelo prazo de guarda. Use quando ela pediu a exportação dos dados (retire a suspensão depois da entrega) ou quando houver outro motivo para guardar, como uma obrigação legal.</p>
+          ${selectField({ id: 'rh-kind', name: 'kind', label: 'Motivo', value: 'exportacao', options: Object.entries(RETENTION_HOLD_LABELS).map(([value, label]) => ({ value, label })) })}
+          ${field({ id: 'rh-reason', name: 'reason', label: 'Detalhe', maxlength: 300, required: true, hint: 'Ex.: exportação pedida por e-mail em 10/03; processo trabalhista em andamento. Fica no histórico.' })}`,
+        validators: {
+          reason: (value) => (!value.trim() ? 'Informe o detalhe.' : value.trim().length > 300 ? 'Use no máximo 300 caracteres.' : ''),
+        },
+        onSubmit: async (values) => {
+          await api.put(`${base}/retention-hold`, { kind: values.kind, reason: values.reason.trim() });
+        },
+      });
+      if (disposed) return;
+      if (saved) {
+        toast('Exclusão automática suspensa.', { tone: 'success' });
+        await load({ silent: true });
+      }
+    },
+    'retention-release': async () => {
+      const name = profile.student.name;
+      const due = profile.student.retention?.dueAt;
+      const confirmed = await confirmDialog({
+        title: `Retirar a suspensão de ${name}?`,
+        message: `A exclusão automática volta a valer${due ? `: os dados serão excluídos em ${deletionDateLabel(due)}` : ''}. Se essa data já passou, a exclusão acontece nos próximos minutos.`,
+        confirmLabel: 'Retirar suspensão',
+        cancelLabel: 'Voltar',
+        tone: 'danger',
+      });
+      if (!confirmed || disposed) return false;
+      await mutate(() => api.delete(`${base}/retention-hold`), 'Suspensão retirada.');
+      await load({ silent: true });
+    },
+    'cancel-deletion': async () => {
+      const name = profile.student.name;
+      const confirmed = await confirmDialog({
+        title: `Cancelar a exclusão de ${name}?`,
+        message: `A conta volta ao estado de antes do pedido. Se estava ativa, ${name} entra de novo com a mesma senha.`,
+        confirmLabel: 'Cancelar exclusão',
+        cancelLabel: 'Voltar',
+      });
+      if (!confirmed || disposed) return false;
+      await mutate(() => api.delete(`${base}/deletion`), 'Exclusão cancelada.');
+      await load({ silent: true });
+    },
     'reset-2fa': async () => {
       const name = profile.student.name;
       const confirmed = await confirmDialog({

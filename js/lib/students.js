@@ -41,6 +41,8 @@ const ACTIONS = {
 
 /** Ações de ciclo de vida válidas para o estado da aluna (a lista é nova a cada chamada). */
 export function availableActions(student) {
+  // Exclusão pedida: nenhuma ação de ciclo de vida; a conta só volta pelo "Cancelar exclusão".
+  if (student?.deletion) return [];
   const status = student?.status;
   return has(ACTIONS, status) ? [...ACTIONS[status]] : [];
 }
@@ -74,4 +76,45 @@ export function roleLabel(role) {
   if (role === 'staff') return 'Equipe';
   if (role === 'user') return 'Aluna';
   return '';
+}
+
+/** Data (dd/mm/aaaa, horário de Brasília) em que a exclusão pedida acontece. */
+export function deletionDateLabel(iso) {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(at);
+}
+
+/** Frase do aviso de exclusão pedida na página da aluna (ou '' sem pedido). */
+export function deletionNotice(student) {
+  const d = student?.deletion;
+  if (!d) return '';
+  const who = d.requestedBy === 'self' ? 'A aluna pediu a exclusão da conta' : 'A exclusão desta conta foi agendada';
+  return `${who} em ${deletionDateLabel(d.requestedAt)}. A conta e todos os dados dela serão apagados em ${deletionDateLabel(d.dueAt)}. Até lá, você pode cancelar.`;
+}
+
+export const RETENTION_HOLD_LABELS = { exportacao: 'Exportação pedida', guarda: 'Guarda por outro motivo' };
+
+/**
+ * Aviso do prazo de guarda de uma aluna encerrada na página dela (ou null sem prazo): título, frase e tom.
+ * Com suspensão, a exclusão automática fica parada até a mentora retirar a suspensão.
+ */
+export function retentionNotice(student) {
+  const r = student?.retention;
+  if (!r || student?.deletion) return null;
+  const ended = deletionDateLabel(r.endedAt);
+  const due = deletionDateLabel(r.dueAt);
+  if (r.hold) {
+    const kind = RETENTION_HOLD_LABELS[r.hold.kind] ?? 'Suspensão';
+    return {
+      tone: 'info',
+      title: 'Exclusão automática suspensa',
+      message: `Aluna encerrada em ${ended}. A exclusão automática dos dados (prevista para ${due}) está suspensa desde ${deletionDateLabel(r.hold.at)}: ${kind.toLowerCase()} (${r.hold.reason}). Retire a suspensão quando o motivo acabar.`,
+    };
+  }
+  return {
+    tone: 'warn',
+    title: 'Prazo de guarda dos dados',
+    message: `Aluna encerrada em ${ended}. Pela Política de Privacidade, a conta e todos os dados dela serão excluídos automaticamente em ${due}. Para manter, reative a conta ou suspenda a exclusão (por exemplo, se ela pediu a exportação dos dados).`,
+  };
 }

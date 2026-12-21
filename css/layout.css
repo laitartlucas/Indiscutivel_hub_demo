@@ -482,3 +482,7 @@ button.auth-link--button:focus-visible { outline: 2px solid var(--focus); outlin
 .legal-accept-list a { font-weight: 700; color: var(--green-900); }
 .legal-accept-version { font-size: 13px; color: var(--brown); }
 .legal-version { font-size: 13px; color: var(--brown); margin: 0; }
+
+/* Página da aluna: aviso de exclusão pedida acima dos dados. */
+.profile-deletion { margin-bottom: 16px; }
+.dialog-intro { margin: 0 0 16px; }
