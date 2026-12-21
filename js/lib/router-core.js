@@ -9,6 +9,7 @@ import { can } from './permissions.js';
  *  - 'public': qualquer pessoa sem sessão; quem já entrou é levada a "/";
  *  - 'open': qualquer pessoa, com ou sem sessão (termos e política de privacidade);
  *  - 'pending': só quem precisa trocar a senha;
+ *  - 'legal': só a aluna que ainda não aceitou os termos e a política vigentes (user.legalPending);
  *  - 'user' / 'admin' / 'staff': aluna / mentora proprietária / equipe da mentora (o papel vem da sessão);
  *  - 'team': a proprietária E a equipe (telas da própria conta: Painel, Perfil, Ajuda...);
  *  - 'mentoria': a proprietária sempre; a equipe só com a permissão `perm` (o menu e a rota usam a MESMA regra; o servidor confere de novo).
@@ -26,6 +27,7 @@ const ROUTES = [
   { pattern: '/termos', view: 'terms', access: 'open' },
   { pattern: '/privacidade', view: 'privacy', access: 'open' },
   { pattern: '/trocar-senha', view: 'changePassword', access: 'pending' },
+  { pattern: '/aceite', view: 'legalAccept', access: 'legal' },
   { pattern: '/convite/:token', view: 'activate', access: 'public' },
   // Só logo depois de ativar a conta pelo convite (session.state.justActivated); em qualquer outro caso vai ao painel.
   { pattern: '/acesso-ativado', view: 'activated', access: 'user' },
@@ -219,6 +221,12 @@ export function resolveRoute(path, session) {
   if (user.mustChangePassword === true) {
     const pending = matches.find((m) => m.access === 'pending');
     return pending ? viewOf(pending) : { redirect: '/trocar-senha' };
+  }
+
+  // Termos ou política vigentes ainda não aceitos: só a tela de aceite (o servidor também recusa o resto).
+  if (Array.isArray(user.legalPending) && user.legalPending.length > 0) {
+    const legal = matches.find((m) => m.access === 'legal');
+    return legal ? viewOf(legal) : { redirect: '/aceite' };
   }
 
   // Papel desconhecido ou ausente: sem papel, só vale o que é aberto a anônimos (nunca uma tela de aluna/mentora).

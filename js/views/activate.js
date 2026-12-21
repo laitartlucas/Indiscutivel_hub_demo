@@ -134,7 +134,7 @@ export function renderActivate({ root, session, api, navigate, params }) {
         setBanner(null);
         try {
           // Dá certo: a sessão abre e o roteador troca a tela por "Acesso ativado" (o link gasto não fica no histórico).
-          const result = await session.activate(token, values.password);
+          const result = await session.activate(token, values.password, { acceptTerms: formEl.elements.namedItem('terms').checked });
           // Conta com verificação em duas etapas: a senha foi definida, mas a sessão só abre pelo login (com o segundo passo).
           if (result?.twoFactorRequired && !disposed) navigate('/entrar');
         } catch (error) {

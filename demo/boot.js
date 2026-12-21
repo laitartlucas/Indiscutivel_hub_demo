@@ -7,7 +7,8 @@ import { ASSISTANT_EMAIL, createDemoApi, DEMO_PASSWORD, MENTORA_EMAIL, STUDENT_E
 const AUTOLOGIN_KEY = 'ih-demo-autologin';
 const COLLAPSED_KEY = 'ih-demo-banner-collapsed';
 
-const demo = createDemoApi({ latencyMs: 60, fallbackFetch: globalThis.fetch?.bind(globalThis) });
+// legalPreview: a aluna de exemplo vê a tela de aceite dos termos no primeiro acesso (pacote de aceite, 20/12/2026).
+const demo = createDemoApi({ latencyMs: 60, fallbackFetch: globalThis.fetch?.bind(globalThis), legalPreview: true });
 globalThis.fetch = demo.fetch;
 
 function readFlag(key) {

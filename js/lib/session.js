@@ -113,9 +113,9 @@ export function createSession(api, { beforeReady = null } = {}) {
       if (state.status === 'authenticated' && state.user) state = { ...state, user: { ...state.user, twoFactorEnabled: Boolean(enabled) } };
     },
     /** Ativa a conta pelo convite: o servidor abre a sessão (cookie) e devolve o usuário; só então o estado muda. */
-    async activate(token, password) {
+    async activate(token, password, { acceptTerms = false } = {}) {
       const mine = begin();
-      const data = await api.post('/api/v1/invites/accept', { token, password }, { allow401: true });
+      const data = await api.post('/api/v1/invites/accept', acceptTerms ? { token, password, acceptTerms: true } : { token, password }, { allow401: true });
       // Conta com verificação em duas etapas: a senha foi definida, mas não há sessão. Segue pelo login (que pede o segundo passo).
       if (data?.twoFactorRequired === true) {
         if (mine === generation) anonymous('password_set');
@@ -150,6 +150,13 @@ export function createSession(api, { beforeReady = null } = {}) {
       const mine = begin();
       await api.post('/api/v1/auth/password', { currentPassword, newPassword });
       const user = await withPermissions(readUser(await api.get('/api/v1/auth/me')));
+      if (mine === generation) authenticated(user);
+    },
+    /** Aceita os termos e a política vigentes; o servidor grava versão, data, IP e navegador e devolve a pessoa sem pendência. */
+    async acceptLegal() {
+      const mine = begin();
+      const user = await withPermissions(readUser(await api.post('/api/v1/auth/legal-acceptance', { accept: true })));
+      if (mine === generation) await prepare(user);
       if (mine === generation) authenticated(user);
     },
     /** Relê o usuário em `/auth/me` (ex.: depois de editar o próprio perfil) e atualiza o estado. Erros são propagados e o estado fica como estava. */

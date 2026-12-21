@@ -32,11 +32,18 @@ bindHeatCalendar(document);
 
 const root = document.getElementById('app');
 // `onXp`: toda resposta com o campo aditivo `xpAwarded` (tarefa concluída, oportunidade ganha, lead convertido, meta atingida, ação de desafio) vira o aviso "+N XP"; o campo `growth` vira "Conquista desbloqueada" / "Desafio concluído".
-const api = createApi({ onUnauthorized: () => session.expire(), onXp: announceXp });
+const api = createApi({
+  onUnauthorized: () => session.expire(),
+  onXp: announceXp,
+  // O servidor exige o aceite de termos novos: relê a sessão (o roteador leva à tela de aceite). Falha de rede: fica como está.
+  onTermsRequired: () => void session.refresh().catch(() => undefined),
+});
+/** Conta que ainda não pode usar o app: troca de senha obrigatória ou termos vigentes ainda não aceitos. */
+const blockedUser = (user) => user.mustChangePassword === true || (Array.isArray(user.legalPending) && user.legalPending.length > 0);
 // Antes da primeira tela autenticada: foto, preferências (fuso, página inicial) e, para a aluna, funis e origens.
 const session = createSession(api, {
   beforeReady: (user, boot) => {
-    if (user.mustChangePassword) return undefined;
+    if (blockedUser(user)) return undefined;
     preloadViewFor(user);
     // O que veio com /auth/me?boot=1 já vale como a leitura desta sessão (os load* abaixo devolvem na hora).
     if (boot) {
@@ -61,7 +68,7 @@ session.subscribe((state) => {
     resetFunnels();
     resetSources();
     resetAccount();
-  } else if (!state.user.mustChangePassword) {
+  } else if (!blockedUser(state.user)) {
     // Normalmente já vieram antes da primeira tela (beforeReady); isto cobre a troca de senha obrigatória e falhas anteriores.
     loadAccount(api);
     if (state.user.role === 'user') {
@@ -138,6 +145,7 @@ const VIEWS = {
   privacy: { render: lazyView('./views/legal.js', 'renderPrivacy', () => import('./views/legal.js')), title: 'Política de privacidade' },
   activated: { render: lazyView('./views/activated.js', 'renderActivated', () => import('./views/activated.js')), title: 'Acesso ativado' },
   changePassword: { render: lazyView('./views/change-password.js', 'renderChangePassword', () => import('./views/change-password.js')), title: 'Defina uma nova senha' },
+  legalAccept: { render: lazyView('./views/legal-accept.js', 'renderLegalAccept', () => import('./views/legal-accept.js')), title: 'Termos atualizados' },
   activate: { render: lazyView('./views/activate.js', 'renderActivate', () => import('./views/activate.js')), title: 'Ativar conta' },
   home: { render: lazyView('./views/home.js', 'renderHome', () => import('./views/home.js')), title: 'Painel' },
   mentoraHome: { render: lazyView('./views/mentora-home.js', 'renderMentoraHome', () => import('./views/mentora-home.js')), title: 'Painel' },
@@ -256,7 +264,7 @@ function render() {
       return;
     }
     // Evita renderizar duas vezes a mesma tela com o mesmo estado (hashchange + mudança de sessão).
-    const key = `${route.view}|${JSON.stringify(route.params ?? {})}|${session.state.status}|${session.state.user?.id ?? ''}|${session.state.user?.mustChangePassword ?? ''}|${session.state.user?.name ?? ''}|${(session.state.user?.permissions ?? []).join(',')}|${session.state.user?.teamRole ?? ''}|${session.state.reason ?? ''}|${location.hash.split('?')[1] ?? ''}`;
+    const key = `${route.view}|${JSON.stringify(route.params ?? {})}|${session.state.status}|${session.state.user?.id ?? ''}|${session.state.user?.mustChangePassword ?? ''}|${(session.state.user?.legalPending ?? []).join(',')}|${session.state.user?.name ?? ''}|${(session.state.user?.permissions ?? []).join(',')}|${session.state.user?.teamRole ?? ''}|${session.state.reason ?? ''}|${location.hash.split('?')[1] ?? ''}`;
     if (key === lastKey && route.view !== 'loading') return;
 
     // Rota apontando para uma tela não registrada nunca derruba o app: cai em "não encontrada".

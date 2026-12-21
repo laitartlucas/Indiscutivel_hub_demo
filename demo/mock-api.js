@@ -3,6 +3,7 @@
 // que o front usa, com os mesmos formatos de resposta, paginação, `version` otimista e erros problem+json do servidor.
 // Sem dependências. Os dados são todos fictícios (ver seed.js).
 import { DEFAULT_HIGHLIGHT_KINDS, HIGHLIGHT_KINDS } from '../shared/highlights.js';
+import { LEGAL_DOCS, REQUIRED_BY_ROLE, acceptanceKey, pendingDocs } from '../shared/legal.js';
 import { createGrowthDemo } from './mock-growth.js';
 import { createFollowupDemo } from './mock-followup.js';
 import { createWeeklyCheckinDemo } from './mock-weekly-checkin.js';
@@ -391,6 +392,14 @@ export function createDemoApi(options = {}) {
   const fallbackFetch = options.fallbackFetch;
 
   let db = load();
+  // `legalPreview` (só a demonstração publicada): a aluna de exemplo ainda não aceitou os termos, para a tela de aceite aparecer no
+  // primeiro acesso. Sem a opção (testes), contas sem registro contam como já aceitas, como quem ativou pelo convite.
+  function applyLegalPreview() {
+    if (!options.legalPreview) return;
+    const student = db.users.find((u) => u.email === STUDENT_EMAIL);
+    if (student && !Array.isArray(student.legalAccepted)) student.legalAccepted = [];
+  }
+  applyLegalPreview();
   let session = loadSession();
   let lastStamp = 0;
   /** Quem fez a requisição de verdade (a equipe age COMO a mentora, mas o "quem" registrado é a própria pessoa). */
@@ -469,7 +478,23 @@ export function createDemoApi(options = {}) {
     return 'no_invite';
   }
 
-  const sessionUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, mustChangePassword: false, twoFactorEnabled: Boolean(u.twoFactor?.enabled) });
+  /** Aceites da conta, como "documento@versão". Sem registro: tudo aceito (ver `legalPreview`). */
+  const acceptedKeys = (u) =>
+    Array.isArray(u.legalAccepted) ? u.legalAccepted : (REQUIRED_BY_ROLE[u.role] ?? []).map((doc) => acceptanceKey(doc, LEGAL_DOCS[doc].version));
+  const legalPendingOf = (u) => pendingDocs(u.role, acceptedKeys(u));
+  function recordLegal(u, docs) {
+    if (docs.length === 0) return;
+    u.legalAccepted = [...new Set([...acceptedKeys(u), ...docs.map((doc) => acceptanceKey(doc, LEGAL_DOCS[doc].version))])];
+  }
+  const sessionUser = (u) => ({
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: u.role,
+    mustChangePassword: false,
+    twoFactorEnabled: Boolean(u.twoFactor?.enabled),
+    legalPending: legalPendingOf(u),
+  });
 
   function studentDto(u) {
     return {
@@ -1805,7 +1830,8 @@ export function createDemoApi(options = {}) {
 
   function acceptInvite(body) {
     const { b, issues } = readToken(body);
-    onlyKeys(b, ['token', 'password'], issues);
+    onlyKeys(b, ['token', 'password', 'acceptTerms'], issues);
+    if (b.acceptTerms !== undefined && typeof b.acceptTerms !== 'boolean') issues.add('acceptTerms', 'Valor inválido.');
     if (typeof b.password !== 'string' || b.password === '') issues.add('password', 'Informe a senha.');
     else if (b.password.length > 128) issues.add('password', 'A senha pode ter no máximo 128 caracteres.');
     issues.throwIfAny();
@@ -1821,6 +1847,7 @@ export function createDemoApi(options = {}) {
     user.lastLoginAt = at;
     invite.status = 'accepted';
     invite.acceptedAt = at;
+    if (b.acceptTerms === true && user.role === 'user') recordLegal(user, legalPendingOf(user));
     // Conta com verificação em duas etapas: define a senha, mas NÃO abre sessão (entra pelo login, que pede o segundo passo).
     if (user.twoFactor?.enabled) {
       saveSession(null);
@@ -2565,6 +2592,16 @@ export function createDemoApi(options = {}) {
       return { status: 200, body: { user: sessionUser(u) } };
     }],
     ['POST', /^auth\/two-factor$/, (_m, _q, body) => twoFactorLogin(body)],
+    ['POST', /^auth\/legal-acceptance$/, (_m, _q, body) => {
+      const u = requireAuth();
+      const b = requireBody(body);
+      const issues = createIssues();
+      onlyKeys(b, ['accept'], issues);
+      if (b.accept !== true) issues.add('accept', 'Marque a caixa de aceite para continuar.');
+      issues.throwIfAny();
+      recordLegal(u, legalPendingOf(u));
+      return { status: 200, body: { user: sessionUser(u) } };
+    }],
     ['POST', /^auth\/password$/, (_m, _q, body) => changePassword(body)],
     ['POST', /^auth\/password-reset\/request$/, (_m, _q, body) => requestReset(body)],
     ['POST', /^auth\/password-reset\/lookup$/, (_m, _q, body) => lookupReset(body)],
@@ -2659,6 +2696,8 @@ export function createDemoApi(options = {}) {
   ];
 
   /** Processa uma requisição já decomposta e devolve `{status, body?}` (nunca lança). */
+  const LEGAL_OPEN = new Set(['GET auth/me', 'POST auth/logout', 'POST auth/password', 'POST auth/legal-acceptance']);
+
   function handle(method, path, body) {
     const url = new URL(path, 'http://demo.local');
     const verb = String(method).toUpperCase();
@@ -2667,6 +2706,10 @@ export function createDemoApi(options = {}) {
       const rest = url.pathname.slice(API_PREFIX.length);
       // Guard central ANTES de procurar a rota: política de acesso (aluna, mentora, equipe com permissão). A equipe age COMO a mentora dona.
       const caller = session ? findUser(session.userId) : null;
+      // Termos vigentes ainda não aceitos: como no servidor, só /me, sair, trocar a senha e o próprio aceite passam.
+      if (caller && legalPendingOf(caller).length > 0 && !LEGAL_OPEN.has(`${verb} ${rest}`)) {
+        throw new HttpError(403, 'terms_acceptance_required', 'Aceite os termos de uso e a política de privacidade para continuar.');
+      }
       const access = team.authorize(verb, rest, caller);
       for (const [routeMethod, pattern, run] of routes) {
         if (routeMethod !== verb) continue;
@@ -2752,6 +2795,7 @@ export function createDemoApi(options = {}) {
     /** Volta aos dados de exemplo (apaga o que foi criado/alterado) e encerra a sessão. */
     reset() {
       db = buildSeed(clock());
+      applyLegalPreview();
       lastStamp = 0;
       requestLog.clear();
       saveSession(null);

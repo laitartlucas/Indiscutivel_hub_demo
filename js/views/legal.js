@@ -2,13 +2,14 @@ import { mount } from '../lib/dom.js';
 import { html } from '../lib/html.js';
 import { logoMark } from '../ih-icons.js';
 import { alert, wordmark } from '../ui/components.js';
+import { LEGAL_DOCS } from '../../shared/legal.js';
 
 // Textos genéricos de apoio. NÃO são revisão jurídica: a mentoria precisa revisá-los antes de valer como contrato.
 const NOTICE = 'Modelo a ser revisado pela mentoria. Este texto é genérico e ainda não substitui a versão oficial.';
 
 const TERMS = {
-  title: 'Termos de uso',
-  updated: 'Modelo sem data de vigência',
+  title: LEGAL_DOCS.terms.title,
+  updated: `Versão: ${LEGAL_DOCS.terms.label}`,
   sections: [
     ['1. O que é o Indiscutível Hub', 'O Indiscutível Hub é um ambiente reservado, oferecido pela mentoria, para organizar produtos, pessoas e oportunidades de venda. O acesso é pessoal e criado pela sua mentora por convite.'],
     ['2. Sua conta', 'Você é responsável por manter a senha em sigilo e por tudo o que acontece na sua conta. Não compartilhe o seu acesso. Se suspeitar de uso indevido, avise a sua mentora e troque a senha.'],
@@ -21,8 +22,8 @@ const TERMS = {
 };
 
 const PRIVACY = {
-  title: 'Política de privacidade',
-  updated: 'Modelo sem data de vigência',
+  title: LEGAL_DOCS.privacy.title,
+  updated: `Versão: ${LEGAL_DOCS.privacy.label}`,
   sections: [
     ['1. Quais dados tratamos', 'Os dados da sua conta (nome e e-mail) e as informações que você mesma cadastra no sistema: contatos, oportunidades, vendas, pagamentos, campanhas, investimentos, números do Instagram, produtos, tarefas, a sua jornada, os check-ins dos desafios e o faturamento que você declara.'],
     ['2. Para que usamos', 'Para permitir o seu acesso, manter o seu ambiente funcionando, proteger a sua conta e apoiar o acompanhamento da mentoria.'],

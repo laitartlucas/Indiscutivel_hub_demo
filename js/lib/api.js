@@ -24,7 +24,7 @@ function sanitizeErrors(errors) {
 /** Quanto tempo uma leitura antecipada (`prefetch`) espera quem a use. */
 const PREFETCH_TTL = 15_000;
 
-export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUnauthorized = () => {}, onXp = null } = {}) {
+export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUnauthorized = () => {}, onXp = null, onTermsRequired = null } = {}) {
   /**
    * Leituras idênticas ao mesmo tempo viram UMA ida ao servidor (ex.: o Painel e o selo da barra pedindo o mesmo resumo na
    * abertura da tela). Cada chamador recebe a SUA cópia dos dados (veio de JSON; a cópia por JSON é exata): ninguém altera o
@@ -111,6 +111,14 @@ export function createApi({ fetchImpl = globalThis.fetch?.bind(globalThis), onUn
           onUnauthorized(error);
         } catch (handlerError) {
           console.error('onUnauthorized falhou', handlerError);
+        }
+      }
+      // Termos ou política novos ainda não aceitos (o servidor recusa o resto): o app relê a sessão e mostra a tela de aceite.
+      if (res.status === 403 && error.code === 'terms_acceptance_required' && onTermsRequired) {
+        try {
+          onTermsRequired(error);
+        } catch (handlerError) {
+          console.error('onTermsRequired falhou', handlerError);
         }
       }
       throw error;
