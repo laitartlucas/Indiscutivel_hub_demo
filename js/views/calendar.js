@@ -430,6 +430,13 @@ export function renderCalendar({ root, session, api, navigate }) {
     const target = gridKeyTarget(event.key, date);
     if (!target) return;
     event.preventDefault();
+    // PageUp/PageDown trocam o mês exibido. Sem isso, perto da virada do mês o dia de destino já aparece em cinza na
+    // grade atual e só seria selecionado, com o título parado no mês errado.
+    const pageKey = event.key === 'PageUp' || event.key === 'PageDown';
+    if (pageKey && (target.getFullYear() !== view.year || target.getMonth() !== view.month)) {
+      goToMonth({ year: target.getFullYear(), month: target.getMonth() }, { selectDate: target, focus: true });
+      return;
+    }
     selectDay(target, { focus: true });
   });
 

@@ -173,6 +173,8 @@ export function renderSettingsCustomerSuccess({ root, session, api, navigate }) 
       draft = { phases: clone(m.phases), seals: clone(m.seals) };
       saving = false;
       paint();
+      // A página foi remontada: o foco volta ao botão de salvar em vez de cair no início do documento.
+      page.querySelector('button[type="submit"]')?.focus();
       toast('Fases e selos salvos.', { tone: 'success' });
     } catch (error) {
       if (disposed) return;

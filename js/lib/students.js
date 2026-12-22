@@ -85,12 +85,15 @@ export function deletionDateLabel(iso) {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(at);
 }
 
-/** Frase do aviso de exclusão pedida na página da aluna (ou '' sem pedido). */
-export function deletionNotice(student) {
+/**
+ * Frase do aviso de exclusão pedida na página da aluna (ou '' sem pedido). `owner`: quem vê é a mentora (só ela
+ * cancela, suspende ou reativa); para a equipe, a frase diz quem pode agir.
+ */
+export function deletionNotice(student, { owner = true } = {}) {
   const d = student?.deletion;
   if (!d) return '';
   const who = d.requestedBy === 'self' ? 'A aluna pediu a exclusão da conta' : 'A exclusão desta conta foi agendada';
-  return `${who} em ${deletionDateLabel(d.requestedAt)}. A conta e todos os dados dela serão apagados em ${deletionDateLabel(d.dueAt)}. Até lá, você pode cancelar.`;
+  return `${who} em ${deletionDateLabel(d.requestedAt)}. A conta e todos os dados dela serão apagados em ${deletionDateLabel(d.dueAt)}. ${owner ? 'Até lá, você pode cancelar.' : 'Até lá, a mentora pode cancelar.'}`;
 }
 
 export const RETENTION_HOLD_LABELS = { exportacao: 'Exportação pedida', guarda: 'Guarda por outro motivo' };
@@ -99,7 +102,7 @@ export const RETENTION_HOLD_LABELS = { exportacao: 'Exportação pedida', guarda
  * Aviso do prazo de guarda de uma aluna encerrada na página dela (ou null sem prazo): título, frase e tom.
  * Com suspensão, a exclusão automática fica parada até a mentora retirar a suspensão.
  */
-export function retentionNotice(student) {
+export function retentionNotice(student, { owner = true } = {}) {
   const r = student?.retention;
   if (!r || student?.deletion) return null;
   const ended = deletionDateLabel(r.endedAt);
@@ -109,12 +112,12 @@ export function retentionNotice(student) {
     return {
       tone: 'info',
       title: 'Exclusão automática suspensa',
-      message: `Aluna encerrada em ${ended}. A exclusão automática dos dados (prevista para ${due}) está suspensa desde ${deletionDateLabel(r.hold.at)}: ${kind.toLowerCase()} (${r.hold.reason}). Retire a suspensão quando o motivo acabar.`,
+      message: `Aluna encerrada em ${ended}. A exclusão automática dos dados (prevista para ${due}) está suspensa desde ${deletionDateLabel(r.hold.at)}: ${kind.toLowerCase()} (${r.hold.reason}). ${owner ? 'Retire a suspensão quando o motivo acabar.' : 'Só a mentora pode retirar a suspensão.'}`,
     };
   }
   return {
     tone: 'warn',
     title: 'Prazo de guarda dos dados',
-    message: `Aluna encerrada em ${ended}. Pela Política de Privacidade, a conta e todos os dados dela serão excluídos automaticamente em ${due}. Para manter, reative a conta ou suspenda a exclusão (por exemplo, se ela pediu a exportação dos dados).`,
+    message: `Aluna encerrada em ${ended}. Pela Política de Privacidade, a conta e todos os dados dela serão excluídos automaticamente em ${due}. ${owner ? 'Para manter, reative a conta ou suspenda a exclusão (por exemplo, se ela pediu a exportação dos dados).' : 'Para manter, fale com a mentora: só ela pode reativar a conta ou suspender a exclusão.'}`,
   };
 }

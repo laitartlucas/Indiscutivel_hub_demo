@@ -163,6 +163,7 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
 
   const region = root.querySelector('#profile-region');
   const deletionHost = root.querySelector('#profile-deletion');
+  let shownNotice = null;
   const growthHost = root.querySelector('#profile-growth');
   const journeyHost = root.querySelector('#profile-journey');
   const checkinsHost = root.querySelector('#profile-checkins');
@@ -187,14 +188,20 @@ export function renderStudentProfile({ root, session, api, navigate, params }) {
     mount(actionsEl, data ? headerActions(data.student, data.invites, session.state.user, data.twoFactorEnabled) : html``);
     // Exclusão pedida: aviso no alto da página, antes das seções (a recarga depois de cancelar o tira).
     // Sem pedido, aluna encerrada: o prazo de guarda (exclusão automática) ou a suspensão dele.
-    const notice = data ? deletionNotice(data.student) : '';
-    const retention = data && !notice ? retentionNotice(data.student) : null;
+    const owner = session.state.user?.role === 'admin';
+    const notice = data ? deletionNotice(data.student, { owner }) : '';
+    const retention = data && !notice ? retentionNotice(data.student, { owner }) : null;
+    // O alerta já é região de aviso; só se remonta quando o texto muda, para o leitor de tela não repetir o aviso a
+    // cada recarga depois de uma ação.
+    const noticeKey = notice ? `d:${notice}` : retention ? `r:${retention.tone}:${retention.title}:${retention.message}` : '';
+    if (noticeKey === shownNotice) return;
+    shownNotice = noticeKey;
     mount(
       deletionHost,
       notice
-        ? html`<div class="profile-deletion" role="status">${alert({ tone: 'danger', title: 'Exclusão pedida', message: notice })}</div>`
+        ? html`<div class="profile-deletion">${alert({ tone: 'danger', title: 'Exclusão pedida', message: notice })}</div>`
         : retention
-          ? html`<div class="profile-deletion" role="status">${alert(retention)}</div>`
+          ? html`<div class="profile-deletion">${alert(retention)}</div>`
           : html``,
     );
   }

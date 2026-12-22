@@ -209,6 +209,16 @@ export function renderSettingsMentora({ root, session, api, navigate }) {
       validators: settingsValidators,
       async onSubmit(values, formApi) {
         mount(page.querySelector('#mentoria-banner'), html``);
+        // Texto digitado em "Nova turma/programa…" sem clicar em Adicionar entra na lista antes de salvar,
+        // para não se perder em silêncio. Se já estiver na lista, não há o que perder e é ignorado. Se não for aceito
+        // por outro motivo (muito longo, lista cheia), o erro aparece no campo e nada é salvo.
+        for (const list of OPTION_LISTS) {
+          const input = page.querySelector(`#m-${list.id}-new`);
+          const typed = input?.value.trim().toLowerCase();
+          if (!typed || lists[list.id].options.some((o) => o.toLowerCase() === typed)) continue;
+          addFrom(list.id);
+          if (input.value.trim()) return;
+        }
         try {
           const saved = await api.patch('/api/v1/mentora/settings', { ...settingsPayload(values, lists), highlightKinds: normalizeKinds([...kinds]) });
           if (disposed) return;

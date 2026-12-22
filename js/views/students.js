@@ -259,7 +259,19 @@ export function renderStudents({ root, session, api, navigate }) {
     loader.load();
   }
 
+  // Trava contra clique duplo: o diálogo só abre depois de buscar turmas e planos.
+  let creating = false;
   async function openCreateDialog() {
+    if (creating) return;
+    creating = true;
+    try {
+      await createStudent();
+    } finally {
+      creating = false;
+    }
+  }
+
+  async function createStudent() {
     let sendAccess = true;
     let created = null;
     let accessBox = null;

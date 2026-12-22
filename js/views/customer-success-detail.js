@@ -124,7 +124,19 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
   const page = root.querySelector('#cs-page');
   const heading = root.querySelector('h1');
 
+  /** Seletor do botão com foco (ação + fase/selo), para devolver o foco a ele depois de remontar a página. */
+  function focusedSelector() {
+    const active = document.activeElement;
+    if (!active || !page.contains(active) || !active.dataset?.action) return null;
+    const parts = [`[data-action="${CSS.escape(active.dataset.action)}"]`];
+    for (const key of ['phase', 'seal']) {
+      if (active.dataset[key] !== undefined) parts.push(`[data-${key}="${CSS.escape(active.dataset[key])}"]`);
+    }
+    return parts.join('');
+  }
+
   function paint() {
+    const refocus = focusedSelector();
     heading.textContent = client.name;
     mount(
       page,
@@ -136,6 +148,7 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
     );
     applySizes(page);
     if (message) paintMessage();
+    if (refocus) page.querySelector(refocus)?.focus();
   }
 
   function paintMessage() {
@@ -287,8 +300,9 @@ export function renderCustomerSuccessDetail({ root, session, api, navigate, para
     event.preventDefault();
     if (busy || !client) return;
     const form = event.target;
-    const referrals = Number(form.referrals.value);
-    if (!Number.isInteger(referrals) || referrals < 0 || referrals > 999) {
+    const raw = form.referrals.value.trim();
+    const referrals = Number(raw);
+    if (raw === '' || !Number.isInteger(referrals) || referrals < 0 || referrals > 999) {
       toast('Indicações: use um número de 0 a 999.', { tone: 'warn' });
       form.referrals.focus();
       return;

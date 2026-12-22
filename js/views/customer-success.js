@@ -5,12 +5,13 @@ import { debounce } from '../lib/debounce.js';
 import { mount } from '../lib/dom.js';
 import { formatDateOnly } from '../lib/format.js';
 import { html } from '../lib/html.js';
+import { todayInBrasilia } from '../lib/journey.js';
 import { icon } from '../ih-icons.js';
 import { renderShell } from '../shell.js';
 import { button, emptyState, searchField, selectField } from '../ui/components.js';
 import { createListLoader } from '../ui/list-view.js';
 import { dataTable } from '../ui/table.js';
-import { daysBetween, endDate, endText, health, lastContact, sealName, weekOf } from '../../shared/customer-success.js';
+import { daysBetween, daysText, endDate, endText, health, lastContact, sealName, weekOf } from '../../shared/customer-success.js';
 import { CS_BASE, CS_EYEBROW, CS_SETTINGS_PATH, clientHref, healthBadge, loadProducts, openClientDialog, phaseDots, renewalCell, sealMark } from './customer-success-ui.js';
 
 const HEALTH_FILTER = [
@@ -30,6 +31,8 @@ function productFilterOptions(clients) {
 }
 const matchesProduct = (c, product) => !product || (product === NO_PRODUCT ? !c.productId : c.productId === product);
 
+const sinceText = (n) => (n <= 0 ? 'hoje' : `há ${daysText(n)}`);
+
 function columns(phases, seals, today) {
   return [
     {
@@ -48,7 +51,7 @@ function columns(phases, seals, today) {
       optional: true,
       render: (c) =>
         c.lastCheckpointOn
-          ? html`${formatDateOnly(c.lastCheckpointOn)}<span class="cs-sub muted">há ${daysBetween(c.lastCheckpointOn, today)} dias</span>`
+          ? html`${formatDateOnly(c.lastCheckpointOn)}<span class="cs-sub muted">${sinceText(daysBetween(c.lastCheckpointOn, today))}</span>`
           : html`<span class="muted">nenhum ainda</span><span class="cs-sub muted">desde ${formatDateOnly(lastContact(c))}</span>`,
     },
     { key: 'score', label: 'Nota', align: 'end', nowrap: true, render: (c) => (c.lastScore == null ? '—' : String(c.lastScore)) },
@@ -153,13 +156,21 @@ export function renderCustomerSuccess({ root, session, api, navigate }) {
     },
   });
 
+  // Trava contra clique duplo: o diálogo só abre depois de buscar os produtos.
+  let creating = false;
   async function create() {
-    const products = await loadProducts(api);
-    if (loader.disposed) return;
-    const outcome = await openClientDialog({ api, today: data?.today ?? new Date().toISOString().slice(0, 10), products });
-    if (loader.disposed) return;
-    if (outcome.saved && outcome.result?.id) return void navigate(`/sucesso-do-cliente/${encodeURIComponent(outcome.result.id)}`);
-    await loader.settle(outcome, 'Cliente cadastrada.');
+    if (creating) return;
+    creating = true;
+    try {
+      const products = await loadProducts(api);
+      if (loader.disposed) return;
+      const outcome = await openClientDialog({ api, today: data?.today ?? todayInBrasilia(), products });
+      if (loader.disposed) return;
+      if (outcome.saved && outcome.result?.id) return void navigate(`/sucesso-do-cliente/${encodeURIComponent(outcome.result.id)}`);
+      await loader.settle(outcome, 'Cliente cadastrada.');
+    } finally {
+      creating = false;
+    }
   }
 
   function clearFilters() {

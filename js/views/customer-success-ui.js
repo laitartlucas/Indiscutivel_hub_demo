@@ -102,10 +102,10 @@ export async function openClientDialog({ api, client = null, today, products = [
   return { ...outcome, result };
 }
 
-function textareaField({ id, name, label, rows = 3, maxlength }) {
+function textareaField({ id, name, label, rows = 3, maxlength, required = false }) {
   return html`<div class="field">
     <label class="field-label" for="${id}">${label}</label>
-    <div class="field-control"><textarea${attrs({ id, name, class: 'field-input', rows: String(rows), maxlength: String(maxlength), 'aria-describedby': `${id}-error` })}></textarea></div>
+    <div class="field-control"><textarea${attrs({ id, name, class: 'field-input', rows: String(rows), maxlength: String(maxlength), required, 'aria-required': required ? 'true' : false, 'aria-describedby': `${id}-error` })}></textarea></div>
     <p class="field-error" id="${id}-error" role="alert"></p>
   </div>`;
 }
@@ -123,7 +123,7 @@ export async function openCheckpointDialog({ api, client, today }) {
         ${field({ id: 'cp-date', label: 'Data', name: 'onDate', type: 'date', required: true, value: today, extra: { max: today } })}
         ${selectField({ id: 'cp-score', label: 'Nota da semana (0 a 10)', name: 'score', value: '9', options: scores })}
       </div>
-      ${textareaField({ id: 'cp-done', name: 'done', label: 'O que ela implementou', maxlength: 1000 })}
+      ${textareaField({ id: 'cp-done', name: 'done', label: 'O que ela implementou', maxlength: 1000, required: true })}
       ${field({ id: 'cp-stuck', label: 'Onde travou (opcional)', name: 'stuck', maxlength: 300 })}
       ${field({ id: 'cp-next', label: 'Próximo passo (opcional)', name: 'nextStep', maxlength: 300 })}`,
     validators: {

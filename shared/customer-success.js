@@ -190,7 +190,7 @@ export function nextAction(client, phases, today) {
     return { title: 'Fazer o checkpoint da semana', detail: `O último foi há ${since} dias. Use as 3 perguntas e peça a nota de 0 a 10.` };
   }
   if (toEnd <= 60 && toEnd >= 0 && client.renewal === 'not_started') {
-    return { title: 'Marcar a sessão de retrospectiva', detail: `Faltam ${toEnd} dias para o fim. A renovação começa agora, com o mapa da evolução dela.` };
+    return { title: 'Marcar a sessão de retrospectiva', detail: `${toEnd === 0 ? 'O acompanhamento termina hoje' : `${toEnd === 1 ? 'Falta' : 'Faltam'} ${daysText(toEnd)} para o fim`}. A renovação começa agora, com o mapa da evolução dela.` };
   }
   if ((client.lastScore ?? 0) >= 9 && client.referrals === 0 && client.seals.includes(phaseSealId(1))) {
     return { title: 'Momento de pedir indicação', detail: `Nota ${client.lastScore} e selo ${phases[1].seal} conquistado. Ela está no pico: faça o convite para indicar.` };
@@ -231,11 +231,17 @@ export function sealMessage(clientName, id, phases, seals) {
   return `${first}, você acabou de conquistar o selo ${name}!\nIsso significa: ${String(meaning).replace(/\.$/, '').toLowerCase()}.\nEu vi cada passo seu até aqui e estou muito orgulhosa.${next}\nBora celebrar!`;
 }
 
+/** "1 dia" / "12 dias". */
+export function daysText(n) {
+  return `${n} ${n === 1 ? 'dia' : 'dias'}`;
+}
+
 /** Texto curto do fim do acompanhamento para a lista. */
 export function endText(client, today) {
   const d = daysToEnd(client, today);
   if (d < 0) return 'terminou';
-  if (d <= 90) return `termina em ${d} dias`;
+  if (d === 0) return 'termina hoje';
+  if (d <= 90) return `termina em ${daysText(d)}`;
   return null;
 }
 

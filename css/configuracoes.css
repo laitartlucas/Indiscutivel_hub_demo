@@ -55,7 +55,7 @@
 .cfg-opt-choice { flex: 1 1 140px; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
 .cfg-opt-choice span { overflow-wrap: break-word; min-width: 0; }
 .cfg-opt-none .cfg-opt-choice { color: var(--ink-muted); font-size: 13px; }
-.cfg-opt-choice input { accent-color: var(--green-700, #032a15); width: 16px; height: 16px; flex: none; }
+.cfg-opt-choice input { accent-color: var(--green-700); width: 16px; height: 16px; flex: none; }
 .cfg-opt-badge { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green-900, #032a15); background: var(--gold-100, #f3ead2); border: 1px solid var(--gold-500); border-radius: 999px; padding: 2px 8px; }
 .cfg-opt-remove { flex: none; }
 .cfg-opts-add { display: flex; align-items: flex-start; gap: 8px; }
